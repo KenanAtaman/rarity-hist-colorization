@@ -1,0 +1,106 @@
+"""Figures for the report and the progress presentation.
+
+    # qualitative grid: rows = test images, columns = gray | each model | ground truth
+    python -m eval.figures qualitative --runs vanilla_pix2pix:Pix2Pix ours_full:Ours --zhang --n 6
+
+    # empirical ab prior and rarity weights
+    python -m eval.figures prior --prior_path artifacts/prior_K32_g0.5.npz
+
+    # training curves (from results/<name>/log.csv)
+    python -m eval.figures curves --runs vanilla_pix2pix:Pix2Pix ours_full:Ours
+
+Runs are given as  <result folder name>[:<label>].  Output goes to results/figures/.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import os
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import torch
+
+from src.config import load_config
+from src.data.color import lab_to_rgb_normalized
+from src.data.dataset import ImageListDataset
+
+
+def _parse_runs(runs):
+    return [(r.split(":")[0], r.split(":")[-1]) for r in runs]
+
+
+def qualitative(cfg, runs, zhang: bool, n: int, out: str, ckpt: str = "last"):
+    from eval.evaluate import load_generator
+    from src.train import to_Lab_norm
+    ds = ImageListDataset(cfg.data_root, cfg.test_list, cfg.image_size, train=False)
+    idx = np.linspace(0, len(ds) - 1, n).astype(int)          # evenly spread, deterministic
+    rgb = torch.stack([ds[i] for i in idx])
+    L, ab = to_Lab_norm(rgb)
+    cols = [("Input (L)", lab_to_rgb_normalized(L, torch.zeros_like(ab)))]
+    with torch.no_grad():
+        for name, label in runs:
+            c = type(cfg)(**{**cfg.__dict__, "name": name})
+            cols.append((label, lab_to_rgb_normalized(L, load_generator(c, ckpt, "ours", "cpu")(L))))
+        if zhang:
+            cols.append(("Zhang et al.", lab_to_rgb_normalized(L, load_generator(cfg, ckpt, "zhang", "cpu")(L))))
+    cols.append(("Ground truth", lab_to_rgb_normalized(L, ab)))
+
+    fig, axes = plt.subplots(n, len(cols), figsize=(2.2 * len(cols), 2.2 * n), squeeze=False)
+    for j, (title, imgs) in enumerate(cols):
+        for i in range(n):
+            axes[i, j].imshow(imgs[i].permute(1, 2, 0).clamp(0, 1).numpy()); axes[i, j].axis("off")
+        axes[0, j].set_title(title, fontsize=9)
+    fig.tight_layout(); fig.savefig(out, dpi=200); plt.close(fig)
+
+
+def prior_figure(prior_path: str, out: str):
+    pr = np.load(prior_path)
+    p, w = pr["p_tilde"], pr["w_k"]
+    K = p.shape[0]
+    ext = [-110, 110, -110, 110]       # ab axes in Lab units; array index (a, b) -> a is rows
+    fig, ax = plt.subplots(1, 2, figsize=(10, 4.4))
+    for a_, m, title in [(ax[0], np.log10(p + 1e-8), r"$\log_{10}\ \tilde p$ (smoothed ab prior, train split)"),
+                         (ax[1], np.log10(w), r"$\log_{10}\ w_k$ (rarity weights)")]:
+        im = a_.imshow(m.T, origin="lower", extent=ext, cmap="viridis")
+        a_.set_xlabel("a"); a_.set_ylabel("b"); a_.set_title(title, fontsize=10)
+        fig.colorbar(im, ax=a_, fraction=0.046)
+    fig.tight_layout(); fig.savefig(out, dpi=200); plt.close(fig)
+
+
+def curves(cfg, runs, out: str):
+    keys = [("loss_G", "Generator loss"), ("l1", "L1 (train)"), ("hist", "L_hist (train)"), ("val_l1", "L1 (val)")]
+    fig, axes = plt.subplots(1, len(keys), figsize=(4 * len(keys), 3.2))
+    for name, label in runs:
+        with open(os.path.join(cfg.results_dir, name, "log.csv")) as f:
+            rows = list(csv.DictReader(f))
+        ep = [int(r["epoch"]) for r in rows]
+        for ax, (k, _) in zip(axes, keys):
+            vals = [float(r[k]) for r in rows]
+            if any(v != 0 for v in vals):                      # skip terms a run does not use
+                ax.plot(ep, vals, label=label)
+    for ax, (_, t) in zip(axes, keys):
+        ax.set_title(t, fontsize=10); ax.set_xlabel("epoch"); ax.legend(fontsize=8)
+    fig.tight_layout(); fig.savefig(out, dpi=200); plt.close(fig)
+
+
+if __name__ == "__main__":
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("kind", choices=["qualitative", "prior", "curves"])
+    pre.add_argument("--runs", nargs="*", default=[])
+    pre.add_argument("--zhang", action="store_true")
+    pre.add_argument("--n", type=int, default=6)
+    pre.add_argument("--ckpt", default="last")
+    known, rest = pre.parse_known_args()
+    cfg = load_config(rest)
+    out_dir = os.path.join(cfg.results_dir, "figures"); os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"{known.kind}.png")
+    if known.kind == "qualitative":
+        qualitative(cfg, _parse_runs(known.runs), known.zhang, known.n, out, known.ckpt)
+    elif known.kind == "prior":
+        prior_figure(cfg.prior_path, out)
+    else:
+        curves(cfg, _parse_runs(known.runs), out)
+    print("saved", out)

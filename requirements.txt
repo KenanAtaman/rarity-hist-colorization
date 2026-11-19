@@ -9,3 +9,4 @@ tensorboard
 lpips
 torchmetrics
 torch-fidelity
+matplotlib
