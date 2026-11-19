@@ -1,0 +1,4 @@
+name: hist_global_unweighted
+lambda_h: 1.0
+rarity: false
+multiscale: false

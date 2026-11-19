@@ -1,0 +1,3 @@
+# Ablation: lambda_h = 0.1
+name: abl_lambda_h0.1
+lambda_h: 0.1

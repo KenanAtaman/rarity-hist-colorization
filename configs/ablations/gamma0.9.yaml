@@ -1,0 +1,5 @@
+# Ablation: gamma=0.9 (close to uniform weights; needs its own prior)
+name: abl_gamma0.9
+lambda_h: 1.0
+gamma: 0.9
+prior_path: artifacts/prior_K32_g0.9.npz

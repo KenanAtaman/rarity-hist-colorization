@@ -1,0 +1,5 @@
+# Ablation: K=64 (needs its own prior)
+name: abl_K64
+lambda_h: 1.0
+K: 64
+prior_path: artifacts/prior_K64_g0.5.npz

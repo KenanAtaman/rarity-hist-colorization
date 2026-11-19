@@ -1,0 +1,11 @@
+torch
+torchvision
+numpy
+pyyaml
+scikit-image
+pillow
+pytest
+tensorboard
+lpips
+torchmetrics
+torch-fidelity

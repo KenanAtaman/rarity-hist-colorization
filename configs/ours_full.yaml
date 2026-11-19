@@ -1,0 +1,5 @@
+name: ours_full
+lambda_h: 1.0
+rarity: true
+multiscale: true
+grid: 4

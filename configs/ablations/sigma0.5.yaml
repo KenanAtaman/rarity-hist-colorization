@@ -1,0 +1,4 @@
+# Ablation: sharper soft-histogram kernel (sigma in bin widths); reuses the default prior
+name: abl_sigma0.5
+lambda_h: 1.0
+sigma: 0.5

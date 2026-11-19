@@ -1,0 +1,5 @@
+# Ablation: gamma=0 (pure inverse-frequency weights; needs its own prior)
+name: abl_gamma0.0
+lambda_h: 1.0
+gamma: 0.0
+prior_path: artifacts/prior_K32_g0.0.npz

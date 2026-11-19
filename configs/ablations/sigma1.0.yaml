@@ -1,0 +1,4 @@
+# Ablation: wider soft-histogram kernel
+name: abl_sigma1.0
+lambda_h: 1.0
+sigma: 1.0

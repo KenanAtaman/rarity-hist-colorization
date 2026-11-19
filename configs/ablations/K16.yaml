@@ -1,0 +1,5 @@
+# Ablation: K=16 (needs its own prior: python -m src.prior.compute_prior --config configs/ablations/K16.yaml)
+name: abl_K16
+lambda_h: 1.0
+K: 16
+prior_path: artifacts/prior_K16_g0.5.npz

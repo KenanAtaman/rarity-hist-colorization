@@ -1,0 +1,4 @@
+# Ablation: 8x8 patch grid (64 patches)
+name: abl_grid8
+lambda_h: 1.0
+grid: 8

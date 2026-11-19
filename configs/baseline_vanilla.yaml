@@ -1,0 +1,2 @@
+name: vanilla_pix2pix
+lambda_h: 0.0            # histogram loss off

@@ -1,0 +1,5 @@
+# Defaults live in src/config.py; this file only documents the shared setup.
+seed: 0
+image_size: 256
+batch_size: 16
+epochs: 20

@@ -1,0 +1,5 @@
+# Ablation: rarity weighting ON, global histogram only
+name: abl_global_only
+lambda_h: 1.0
+rarity: true
+multiscale: false

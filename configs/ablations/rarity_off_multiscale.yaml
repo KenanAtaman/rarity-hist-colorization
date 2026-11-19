@@ -1,0 +1,5 @@
+# Ablation: rarity weighting OFF, multi-scale ON
+name: abl_rarity_off
+lambda_h: 1.0
+rarity: false
+multiscale: true
