@@ -8,6 +8,8 @@ discriminator (70x70 PatchGAN) are unchanged, so inference cost is identical to 
     L_hist = D_w(h, h_hat) + (beta / P) * sum_p D_w(h^(p), h_hat^(p))      (global + P patches)
     D_w    = 1/2 * sum_k w_k (sqrt(h_k + eps) - sqrt(h_hat_k + eps))^2     (weighted squared Hellinger)
 
+Team members: see [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md) for the project summary, status, task list and step-by-step Colab instructions.
+
 ## Layout
 
 | Path | Content |
