@@ -85,7 +85,8 @@ Everyone evaluates the models they trained (COCO and Places).
    (File -> Upload notebook). Colab saves a copy to your Drive.
 4. Runtime -> Change runtime type -> GPU (A100 if available, otherwise L4).
 5. Left sidebar, key icon (Secrets): add `GITHUB_TOKEN` with your token and turn on
-   "Notebook access".
+   "Notebook access" (per notebook: an uploaded copy needs it turned on again). If Secrets
+   time out or are unavailable, the clone cell asks you to paste the token instead.
 6. Run in order:
    - **Section 0**: mounts Drive, clones the repo. It must print a GPU name.
    - **Section 1**: unit tests. All must pass. If not, stop and post the output to the group.
