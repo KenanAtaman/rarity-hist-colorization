@@ -14,15 +14,23 @@ stop (or a Colab disconnect) continues where it left off:
 
 Stop button / Ctrl+C: the running training step saves last.pt (see src/train.py) and the queue
 stops instead of moving on to the next run.
+
+Several Colab tabs (--tab i --n_tabs n, all given the SAME list): tab i starts with every n-th item
+(i, i+n, ...) and then continues with the rest in priority order, so a tab that finishes early
+helps with the other tabs' items. A run being worked on is marked by results/<name>/RUNNING.json
+(owner + time, refreshed every minute); other tabs skip it. A mark older than STALE_S (the tab
+died or disconnected) is taken over, and training resumes from that run's last.pt.
 """
 from __future__ import annotations
 
 import argparse
 import csv
+import json
 import os
 import signal
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from src.config import load_config  # noqa: E402
@@ -31,8 +39,45 @@ PLACES_ARGS = ["--data_root", "data/places", "--test_list", "artifacts/splits/pl
                "--tag", "places"]
 
 
+STALE_S = 15 * 60          # a RUNNING mark not refreshed for this long belongs to a dead tab
+HEARTBEAT_S = 60
+
+
 class Stopped(Exception):
     pass
+
+
+class Claim:
+    """results/<name>/RUNNING.json: which tab works on a run, refreshed while it does."""
+
+    def __init__(self, run_dir: str, owner: str):
+        self.path, self.owner = os.path.join(run_dir, "RUNNING.json"), owner
+
+    def _read(self):
+        try:
+            with open(self.path) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    def busy_elsewhere(self) -> bool:
+        d = self._read()
+        return bool(d) and d.get("owner") != self.owner and time.time() - d.get("time", 0) < STALE_S
+
+    def refresh(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        tmp = f"{self.path}.{os.getpid()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump({"owner": self.owner, "time": time.time()}, f)
+        os.replace(tmp, self.path)
+
+    def release(self):
+        d = self._read()
+        if d and d.get("owner") == self.owner:
+            os.remove(self.path)
+
+
+_claim = None              # the Claim of the item being worked on (refreshed by run())
 
 
 def run(cmd: list) -> int:
@@ -40,7 +85,12 @@ def run(cmd: list) -> int:
     print("\n>>> " + " ".join(cmd), flush=True)
     proc = subprocess.Popen(cmd)
     try:
-        return proc.wait()
+        while True:
+            try:
+                return proc.wait(timeout=HEARTBEAT_S)
+            except subprocess.TimeoutExpired:
+                if _claim is not None:
+                    _claim.refresh()
     except KeyboardInterrupt:
         signal.signal(signal.SIGINT, signal.SIG_IGN)      # further presses must not kill the save
         proc.send_signal(signal.SIGINT)                   # harmless if the child already got it
@@ -67,6 +117,8 @@ def ensure_prior(config: str, cfg, priors_dir: str):
                 "--prior_path", drive_copy, "--num_workers", "4"]) != 0:
             raise RuntimeError(f"prior computation failed for {config}")
     os.makedirs(os.path.dirname(cfg.prior_path) or ".", exist_ok=True)
+    if os.path.islink(cfg.prior_path):                 # broken link left by an earlier session
+        os.remove(cfg.prior_path)
     os.symlink(os.path.abspath(drive_copy), cfg.prior_path)
 
 
@@ -86,33 +138,60 @@ def main():
     ap.add_argument("--priors_dir", required=True)
     ap.add_argument("--places", action="store_true", help="also evaluate on the Places365 subset")
     ap.add_argument("--num_workers", default="4")
+    ap.add_argument("--tab", type=int, default=1, help="this tab's number, 1..n_tabs")
+    ap.add_argument("--n_tabs", type=int, default=1)
     a = ap.parse_args()
+    global _claim
     py = sys.executable
+    order = a.runs[a.tab - 1::a.n_tabs]
+    order += [r for r in a.runs if r not in order]
+    # The owner is the tab number only: after a disconnect the same tab (new VM) takes its own
+    # unfinished run back at once instead of waiting for the mark to go stale.
+    owner = f"tab{a.tab}"
+    busy, failed = [], []
 
     try:
-        for i, item in enumerate(a.runs, 1):
-            print(f"\n======== [{i}/{len(a.runs)}] {item} ========", flush=True)
-            if item == "zhang":
-                evaluate([py, "-m", "eval.evaluate", "--name", "zhang", "--model", "zhang",
-                          "--results_dir", a.results_dir], os.path.join(a.results_dir, "zhang"), a.places)
-                continue
-            cfg = load_config(["--config", item, "--results_dir", a.results_dir])
-            if cfg.lambda_h > 0 and cfg.rarity:
-                ensure_prior(item, cfg, a.priors_dir)
-            if training_finished(cfg):
-                print(f"skip training: {cfg.name} already has epoch {cfg.epochs - 1}", flush=True)
-            else:
-                run([py, "-m", "src.train", "--config", item, "--results_dir", a.results_dir,
-                     "--num_workers", a.num_workers])
-                if not training_finished(cfg):         # stopped, or crashed before the last epoch
-                    raise RuntimeError(f"{cfg.name}: training did not reach epoch {cfg.epochs - 1}; "
-                                       "re-run the queue to resume")
-            evaluate([py, "-m", "eval.evaluate", "--config", item, "--results_dir", a.results_dir],
-                     os.path.join(a.results_dir, cfg.name), a.places)
+        for i, item in enumerate(order, 1):
+            print(f"\n======== [{i}/{len(order)}] {item} ========", flush=True)
+            name = "zhang" if item == "zhang" else load_config(["--config", item]).name
+            claim = Claim(os.path.join(a.results_dir, name), owner)
+            if claim.busy_elsewhere():
+                print(f"skip: another tab is working on {name}", flush=True)
+                busy.append(name); continue
+            claim.refresh(); _claim = claim
+            try:
+                work(item, a, py)
+            except (RuntimeError, OSError) as e:       # one failing run must not block the rest
+                print(f"!! {name} FAILED: {e}", flush=True)
+                failed.append(name)
+            finally:
+                claim.release(); _claim = None
     except Stopped:
         print("\n!! queue stopped. Re-run the same cell to continue where it stopped.", flush=True)
         return
-    print("\nqueue finished", flush=True)
+    print("\nqueue finished" + (f"; still running in another tab: {', '.join(busy)}" if busy else "")
+          + (f"; FAILED (see the log above, re-run to retry): {', '.join(failed)}" if failed else ""),
+          flush=True)
+
+
+def work(item: str, a, py: str):
+    """Prior (if missing) -> train (unless finished) -> evaluate (unless done) for one item."""
+    if item == "zhang":
+        evaluate([py, "-m", "eval.evaluate", "--name", "zhang", "--model", "zhang",
+                  "--results_dir", a.results_dir], os.path.join(a.results_dir, "zhang"), a.places)
+        return
+    cfg = load_config(["--config", item, "--results_dir", a.results_dir])
+    if cfg.lambda_h > 0 and cfg.rarity:
+        ensure_prior(item, cfg, a.priors_dir)
+    if training_finished(cfg):
+        print(f"skip training: {cfg.name} already has epoch {cfg.epochs - 1}", flush=True)
+    else:
+        run([py, "-m", "src.train", "--config", item, "--results_dir", a.results_dir,
+             "--num_workers", a.num_workers])
+        if not training_finished(cfg):                 # crashed before the last epoch
+            raise RuntimeError(f"{cfg.name}: training did not reach epoch {cfg.epochs - 1}")
+    evaluate([py, "-m", "eval.evaluate", "--config", item, "--results_dir", a.results_dir],
+             os.path.join(a.results_dir, cfg.name), a.places)
 
 
 if __name__ == "__main__":

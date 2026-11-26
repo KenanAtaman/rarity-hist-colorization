@@ -51,3 +51,38 @@ def test_queue_runs_then_skips(tiny_cfg):
     out2 = _queue(tmp_path, cfg_path)
     assert "skip training" in out2 and "metrics.json exists" in out2
     assert "src.train" not in out2 and "eval.evaluate" not in out2
+
+
+def _load_queue_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("run_queue", os.path.join(REPO, "scripts", "run_queue.py"))
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod
+
+
+def test_claim_fresh_stale_and_own(tmp_path):
+    import json
+    import time
+    q = _load_queue_module()
+    mine, other = q.Claim(str(tmp_path / "run"), "tab1"), q.Claim(str(tmp_path / "run"), "tab2")
+    assert not mine.busy_elsewhere()                     # no mark yet
+    other.refresh()
+    assert mine.busy_elsewhere() and not other.busy_elsewhere()
+    mine.release()                                       # must not remove someone else's mark
+    assert (tmp_path / "run" / "RUNNING.json").exists()
+    (tmp_path / "run" / "RUNNING.json").write_text(json.dumps({"owner": "tab2", "time": time.time() - q.STALE_S - 1}))
+    assert not mine.busy_elsewhere()                     # stale: the other tab died
+    mine.refresh(); mine.release()
+    assert not (tmp_path / "run" / "RUNNING.json").exists()
+
+
+def test_queue_skips_run_owned_by_other_tab(tiny_cfg):
+    import json
+    import time
+    tmp_path, cfg_path = tiny_cfg
+    run_dir = tmp_path / "results" / "queue_smoke"
+    run_dir.mkdir(parents=True)
+    (run_dir / "RUNNING.json").write_text(json.dumps({"owner": "tab2", "time": time.time()}))
+    out = _queue(tmp_path, cfg_path)                     # runs as tab 1
+    assert "another tab is working on queue_smoke" in out and "still running in another tab" in out
+    assert not (run_dir / "last.pt").exists()
