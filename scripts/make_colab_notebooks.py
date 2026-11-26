@@ -2,8 +2,9 @@
 
     python scripts/make_colab_notebooks.py
 
-Writes notebooks/colab_tab1.ipynb and notebooks/colab_tab2.ipynb: setup, unit tests, data,
-prior, the run queue (Section 4) preset for two parallel tabs, figures and the results table.
+Writes notebooks/colab_run_all.ipynb: setup, unit tests, data, prior, the run queue (Section 4),
+figures and the results table. (Colab allows one GPU session at a time on our plan, so the queue
+runs in a single tab; `build(tab, n_tabs)` can still make per-tab variants.)
 The one-off and manual cells (sanity run, single run, separate evaluation) are left out, so
 "Runtime -> Run all" does the whole experiment list without any edits. Re-run this script
 after changing run_experiment.ipynb.
@@ -24,7 +25,7 @@ def _lines(s):
     return [x + "\n" for x in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
 
 
-def build(tab: int, n_tabs: int = 2) -> dict:
+def build(tab: int = 1, n_tabs: int = 1) -> dict:
     nb = json.load(open(SRC))
     cells, skip = [], False
     for c in nb["cells"]:
@@ -34,11 +35,10 @@ def build(tab: int, n_tabs: int = 2) -> dict:
         if not skip:
             cells.append(copy.deepcopy(c))
 
-    title = (f"# Colab runner, tab {tab} of {n_tabs}: Runtime -> Run all\n"
+    title = ("# Colab runner: Runtime -> Run all\n"
              "Generated from `run_experiment.ipynb` by `scripts/make_colab_notebooks.py`; edit that notebook, "
              "not this one.\n\n"
-             f"Runs every experiment of the project in priority order. Open `colab_tab{3 - tab}.ipynb` in a second "
-             "tab to finish in about half the time (each tab skips runs the other one is working on).\n\n"
+             "Runs every experiment of the project in priority order (main table first, then the ablations).\n\n"
              "1. Runtime -> Change runtime type -> **L4 GPU**.\n"
              "2. Runtime -> **Run all**. Allow the Drive access; paste the GitHub token if asked.\n"
              "3. Keep the tab open. After a disconnect or a stop: **Run all** again, it continues where it stopped.")
@@ -52,14 +52,13 @@ def build(tab: int, n_tabs: int = 2) -> dict:
 
     nb["cells"] = cells
     nb["metadata"].setdefault("colab", {})["gpuType"] = "L4"
-    nb["metadata"]["colab"]["name"] = f"colab_tab{tab}.ipynb"
+    nb["metadata"]["colab"]["name"] = "colab_run_all.ipynb"
     return nb
 
 
 if __name__ == "__main__":
-    for tab in (1, 2):
-        out = os.path.join(REPO, "notebooks", f"colab_tab{tab}.ipynb")
-        with open(out, "w") as f:
-            json.dump(build(tab), f, indent=1, ensure_ascii=False)
-            f.write("\n")
-        print("wrote", out)
+    out = os.path.join(REPO, "notebooks", "colab_run_all.ipynb")
+    with open(out, "w") as f:
+        json.dump(build(), f, indent=1, ensure_ascii=False)
+        f.write("\n")
+    print("wrote", out)
