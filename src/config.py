@@ -60,6 +60,7 @@ class Config:
     lr_decay: bool = True            # linear decay to 0 over the second half of training (Pix2Pix default)
     max_steps: int = 0               # >0: stop after this many steps (smoke tests)
     resume: bool = True              # continue from results/<name>/last.pt if it exists
+    ckpt_minutes: float = 10.0       # also save last.pt every N minutes inside an epoch (0 = epoch end only)
     device: str = "auto"             # "auto" -> cuda if available
     n_samples: int = 8               # colourisations saved after every epoch
 

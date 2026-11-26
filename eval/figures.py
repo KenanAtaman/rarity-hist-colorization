@@ -32,6 +32,38 @@ def _parse_runs(runs):
     return [(r.split(":")[0], r.split(":")[-1]) for r in runs]
 
 
+def _existing(cfg, runs, filename):
+    """Keep only runs whose results folder has `filename`; warn about the others."""
+    keep = []
+    for name, label in runs:
+        if os.path.exists(os.path.join(cfg.results_dir, name, filename)):
+            keep.append((name, label))
+        else:
+            print(f"skipping {name}: no {filename} yet")
+    return keep
+
+
+def _epoch_rows(run_dir):
+    """Rows of log.csv as dicts. Older train.py versions wrote zeros for the training losses
+    in log.csv; in that case the per-epoch means are rebuilt from the TensorBoard scalars."""
+    with open(os.path.join(run_dir, "log.csv")) as f:
+        rows = list(csv.DictReader(f))
+    train_keys = ("loss_D", "loss_G", "gan", "l1", "hist", "col")
+    if rows and all(float(r[k]) == 0 for r in rows for k in train_keys) and os.path.isdir(os.path.join(run_dir, "tb")):
+        from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+        ea = EventAccumulator(os.path.join(run_dir, "tb"), size_guidance={"scalars": 0}); ea.Reload()
+        prev = 0
+        for r in rows:                                  # epoch e covers steps (prev, step_e]
+            end = int(r["step"])
+            for k in train_keys:
+                tag = f"train/{k}"
+                if tag in ea.Tags()["scalars"]:
+                    v = [e.value for e in ea.Scalars(tag) if prev < e.step <= end]
+                    r[k] = str(float(np.mean(v))) if v else "0"
+            prev = end
+    return rows
+
+
 def qualitative(cfg, runs, zhang: bool, n: int, out: str, ckpt: str = "last"):
     from eval.evaluate import load_generator
     from src.train import to_Lab_norm
@@ -41,7 +73,7 @@ def qualitative(cfg, runs, zhang: bool, n: int, out: str, ckpt: str = "last"):
     L, ab = to_Lab_norm(rgb)
     cols = [("Input (L)", lab_to_rgb_normalized(L, torch.zeros_like(ab)))]
     with torch.no_grad():
-        for name, label in runs:
+        for name, label in _existing(cfg, runs, f"{ckpt}.pt"):
             c = type(cfg)(**{**cfg.__dict__, "name": name})
             cols.append((label, lab_to_rgb_normalized(L, load_generator(c, ckpt, "ours", "cpu")(L))))
         if zhang:
@@ -73,9 +105,8 @@ def prior_figure(prior_path: str, out: str):
 def curves(cfg, runs, out: str):
     keys = [("loss_G", "Generator loss"), ("l1", "L1 (train)"), ("hist", "L_hist (train)"), ("val_l1", "L1 (val)")]
     fig, axes = plt.subplots(1, len(keys), figsize=(4 * len(keys), 3.2))
-    for name, label in runs:
-        with open(os.path.join(cfg.results_dir, name, "log.csv")) as f:
-            rows = list(csv.DictReader(f))
+    for name, label in _existing(cfg, runs, "log.csv"):
+        rows = _epoch_rows(os.path.join(cfg.results_dir, name))
         ep = [int(r["epoch"]) for r in rows]
         for ax, (k, _) in zip(axes, keys):
             vals = [float(r[k]) for r in rows]

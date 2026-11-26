@@ -109,6 +109,8 @@ Everyone evaluates the models they trained (COCO and Places).
 3. Keep the browser tab open while training. If the runtime disconnects, run Sections 0, 1, 2 and
    4 again with the same `CONFIG`; training resumes from `last.pt`. Re-running Section 4 after a run
    has finished is harmless (it detects that all epochs are done).
+   You can stop at any time: `last.pt` is saved every 10 minutes and when you press the stop
+   button (■). Wait for the `!! stopped: saved last.pt ...` line before disconnecting.
 4. After training, look at the sample image cell. Columns: grayscale | prediction | ground truth.
 
 ### 5.3 Evaluation (after each training run)

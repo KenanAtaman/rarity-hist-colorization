@@ -9,6 +9,12 @@ lambda_h = 0 and lambda_colorful = 0 gives vanilla Pix2Pix.
 
 Outputs in results/<name>/: config.yaml, log.csv, last.pt (resumable), best.pt (lowest val L1),
 tensorboard logs and samples/epoch_XXX.png (L | prediction | ground truth).
+
+Stopping safely: last.pt is written at the end of every epoch AND every `ckpt_minutes` minutes
+inside an epoch, so a Colab disconnect loses at most a few minutes. Interrupting the run
+(Colab stop button / Ctrl+C / SIGTERM) also writes last.pt before exiting. Re-running the same
+command resumes, mid-epoch if needed. Checkpoints are written atomically (tmp file + rename), so a
+kill during saving never corrupts the previous last.pt.
 """
 from __future__ import annotations
 
@@ -16,6 +22,7 @@ import csv
 import dataclasses
 import os
 import random
+import signal
 import time
 
 import numpy as np
@@ -69,6 +76,16 @@ def discriminator_loss(D, L, ab_real, ab_fake):
     return 0.5 * (bce(real, torch.ones_like(real)) + bce(fake, torch.zeros_like(fake)))
 
 
+def save_atomic(obj, path: str):
+    """torch.save to a temp file, then rename: the old file survives a crash during the write."""
+    torch.save(obj, path + ".tmp")
+    os.replace(path + ".tmp", path)
+
+
+def _raise_interrupt(signum, frame):
+    raise KeyboardInterrupt
+
+
 @torch.no_grad()
 def validate(G, loader, device):
     """Mean L1 on ab (normalised units) over the validation split."""
@@ -117,7 +134,7 @@ def main(cfg: Config):
         else max(0.0, 1.0 - (e - decay_from) / max(1, cfg.epochs - decay_from)))
         for o in (opt_G, opt_D)]
 
-    start_epoch, best, step = 0, float("inf"), 0
+    start_epoch, best, step, skip = 0, float("inf"), 0, 0
     last = os.path.join(out, "last.pt")
     if cfg.resume and os.path.exists(last):
         ck = torch.load(last, map_location=device)
@@ -126,7 +143,15 @@ def main(cfg: Config):
         for s, st in zip(sched, ck["sched"]):
             s.load_state_dict(st)
         start_epoch, best, step = ck["epoch"] + 1, ck["best"], ck["step"]
-        print(f"resumed from epoch {start_epoch}")
+        if ck.get("partial"):                    # saved in the middle of an epoch
+            start_epoch, skip = ck["partial"]
+        print(f"resumed at epoch {start_epoch}" + (f", batch {skip}" if skip else ""))
+
+    def checkpoint(epoch_done: int, partial=None):
+        """epoch_done: last fully finished epoch. partial: (epoch, batches done in it) or None."""
+        save_atomic({"G": G.state_dict(), "D": D.state_dict(), "opt_G": opt_G.state_dict(),
+                     "opt_D": opt_D.state_dict(), "sched": [s.state_dict() for s in sched],
+                     "epoch": epoch_done, "best": best, "step": step, "partial": partial}, last)
 
     from torch.utils.tensorboard import SummaryWriter
     tb = SummaryWriter(os.path.join(out, "tb"))
@@ -136,50 +161,82 @@ def main(cfg: Config):
     if new_log:
         log.writerow(["epoch", "step", "loss_D", "loss_G", "gan", "l1", "hist", "col", "val_l1", "time_s"])
 
-    for epoch in range(start_epoch, cfg.epochs):
-        t0, agg, cnt = time.time(), {}, 0
-        for rgb in train_dl:
-            L, ab = to_Lab_norm(rgb.to(device, non_blocking=True))
-            fake = G(L)
-            # ---- D step
-            opt_D.zero_grad(set_to_none=True)
-            lD = discriminator_loss(D, L, ab, fake)
-            lD.backward(); opt_D.step()
-            # ---- G step
-            opt_G.zero_grad(set_to_none=True)
-            lG, terms = generator_loss(cfg, D, hist_loss, L, ab, fake)
-            lG.backward(); opt_G.step()
+    old_handlers = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+    signal.signal(signal.SIGTERM, _raise_interrupt)   # treat SIGTERM like the stop button
+    epoch, done, closed, t_ckpt = start_epoch, skip, False, time.time()
+    try:
+        for epoch in range(start_epoch, cfg.epochs):
+            t0, agg, cnt, closed = time.time(), {}, 0, False
+            ep_agg, ep_cnt = {}, 0                       # whole-epoch averages for log.csv
+            # After a mid-epoch resume only the remaining number of batches is run. The loader is
+            # shuffled, so these are a fresh random draw rather than exactly the missed images.
+            n_batches, done = len(train_dl) - (skip if epoch == start_epoch else 0), \
+                (skip if epoch == start_epoch else 0)
+            for i, rgb in enumerate(train_dl):
+                if i >= n_batches:
+                    break
+                L, ab = to_Lab_norm(rgb.to(device, non_blocking=True))
+                fake = G(L)
+                # ---- D step
+                opt_D.zero_grad(set_to_none=True)
+                lD = discriminator_loss(D, L, ab, fake)
+                lD.backward(); opt_D.step()
+                # ---- G step
+                opt_G.zero_grad(set_to_none=True)
+                lG, terms = generator_loss(cfg, D, hist_loss, L, ab, fake)
+                lG.backward(); opt_G.step()
 
-            step += 1; cnt += 1
-            for k, v in {"loss_D": lD, "loss_G": lG, **terms}.items():
-                agg[k] = agg.get(k, 0.0) + v.item()
-            if step % cfg.log_every == 0:
-                for k, v in agg.items():
-                    tb.add_scalar(f"train/{k}", v / cnt, step)
-                print(f"ep {epoch} step {step} " + " ".join(f"{k}={v / cnt:.4f}" for k, v in agg.items()),
-                      flush=True)
-                agg, cnt = {}, 0
+                step += 1; cnt += 1; ep_cnt += 1; done += 1
+                for k, v in {"loss_D": lD, "loss_G": lG, **terms}.items():
+                    agg[k] = agg.get(k, 0.0) + v.item()
+                    ep_agg[k] = ep_agg.get(k, 0.0) + v.item()
+                if step % cfg.log_every == 0:
+                    for k, v in agg.items():
+                        tb.add_scalar(f"train/{k}", v / cnt, step)
+                    print(f"ep {epoch} step {step} " + " ".join(f"{k}={v / cnt:.4f}" for k, v in agg.items()),
+                          flush=True)
+                    agg, cnt = {}, 0
+                if cfg.ckpt_minutes > 0 and time.time() - t_ckpt > 60 * cfg.ckpt_minutes:
+                    checkpoint(epoch - 1, (epoch, done)); t_ckpt = time.time()
+                    print(f"   checkpoint saved (epoch {epoch}, batch {done}/{len(train_dl)})", flush=True)
+                if cfg.max_steps and step >= cfg.max_steps:
+                    break
+
+            val_l1 = validate(G, val_dl, device)
+            tb.add_scalar("val/l1", val_l1, epoch)
+            # ep_agg, not agg: agg is reset every log_every steps, so it is empty at the epoch end
+            # (after a mid-epoch resume, ep_agg covers only the batches run since the resume).
+            log.writerow([epoch, step] + [f"{(ep_agg.get(k, 0.0) / max(ep_cnt, 1)):.5f}" for k in
+                          ("loss_D", "loss_G", "gan", "l1", "hist", "col")] + [f"{val_l1:.5f}", f"{time.time() - t0:.0f}"])
+            log_f.flush()
+            save_samples(G, fixed, os.path.join(out, "samples", f"epoch_{epoch:03d}.png"), device)
+            if val_l1 < best:
+                best = val_l1
+                save_atomic({"G": G.state_dict(), "epoch": epoch, "val_l1": val_l1}, os.path.join(out, "best.pt"))
+            for s in sched:
+                s.step()
+            closed = True                        # epoch fully finished (LR already stepped)
+            checkpoint(epoch); done = 0; t_ckpt = time.time()
+            print(f"== epoch {epoch} done: val_l1={val_l1:.4f} ({time.time() - t0:.0f}s)", flush=True)
             if cfg.max_steps and step >= cfg.max_steps:
                 break
-
-        val_l1 = validate(G, val_dl, device)
-        tb.add_scalar("val/l1", val_l1, epoch)
-        log.writerow([epoch, step] + [f"{(agg.get(k, 0.0) / max(cnt, 1)):.5f}" for k in
-                      ("loss_D", "loss_G", "gan", "l1", "hist", "col")] + [f"{val_l1:.5f}", f"{time.time() - t0:.0f}"])
-        log_f.flush()
-        save_samples(G, fixed, os.path.join(out, "samples", f"epoch_{epoch:03d}.png"), device)
-        if val_l1 < best:
-            best = val_l1
-            torch.save({"G": G.state_dict(), "epoch": epoch, "val_l1": val_l1}, os.path.join(out, "best.pt"))
-        for s in sched:
-            s.step()
-        torch.save({"G": G.state_dict(), "D": D.state_dict(), "opt_G": opt_G.state_dict(),
-                    "opt_D": opt_D.state_dict(), "sched": [s.state_dict() for s in sched],
-                    "epoch": epoch, "best": best, "step": step}, last)
-        print(f"== epoch {epoch} done: val_l1={val_l1:.4f} ({time.time() - t0:.0f}s)", flush=True)
-        if cfg.max_steps and step >= cfg.max_steps:
-            break
-    tb.close(); log_f.close()
+    except KeyboardInterrupt:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)     # a second press must not kill the save
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if closed:                               # stopped while the end-of-epoch save was running
+            checkpoint(epoch)
+            print(f"\n!! stopped: saved last.pt after epoch {epoch}. Re-run the same command to resume.",
+                  flush=True)
+        elif done > 0:
+            checkpoint(epoch - 1, (epoch, done))
+            print(f"\n!! stopped: saved last.pt at epoch {epoch}, batch {done}/{len(train_dl)}. "
+                  "Re-run the same command to resume.", flush=True)
+        else:
+            print("\n!! stopped at an epoch boundary: last.pt is already up to date.", flush=True)
+    finally:
+        tb.close(); log_f.close()
+        for sig, h in old_handlers.items():
+            signal.signal(sig, h)
 
 
 if __name__ == "__main__":
