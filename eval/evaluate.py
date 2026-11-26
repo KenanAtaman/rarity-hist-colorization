@@ -8,6 +8,11 @@
 Writes results/<name>/metrics[_tag].json with FID, LPIPS, PSNR, SSIM, histogram intersection,
 colourfulness gap, rare-bin recall. Every model is evaluated at the same resolution (256x256
 centre crop) on the same images, from the same grayscale input L.
+
+The metric settings are fixed for ALL runs, independent of the run's own K / gamma / prior:
+histogram intersection uses EVAL_K = 32 bins and the rare-bin set comes from EVAL_PRIOR (the
+default K=32 train prior). Otherwise the K16 / K64 ablations would be scored on different bins
+and their numbers could not be compared with the other rows of the table.
 """
 from __future__ import annotations
 
@@ -25,6 +30,9 @@ from src.data.dataset import make_loader
 from src.models import UNetGenerator
 from src.train import pick_device, to_Lab_norm
 
+EVAL_K = 32
+EVAL_PRIOR = "artifacts/prior_K32_g0.5.npz"
+
 
 def load_generator(cfg, ckpt: str, model: str, device):
     if model == "zhang":
@@ -37,14 +45,15 @@ def load_generator(cfg, ckpt: str, model: str, device):
 
 
 @torch.no_grad()
-def evaluate(cfg, G, device, test_list: str, max_images: int = 0, batch_size: int = 32) -> dict:
+def evaluate(cfg, G, device, test_list: str, max_images: int = 0, batch_size: int = 32,
+             eval_prior: str = EVAL_PRIOR, eval_K: int = EVAL_K) -> dict:
     import lpips
     from torchmetrics.image.fid import FrechetInceptionDistance
 
     loader = make_loader(cfg, test_list, train=False, batch_size=batch_size)
     lp = lpips.LPIPS(net="alex", verbose=False).to(device).eval()
     fid = FrechetInceptionDistance(feature=2048, normalize=True).to(device)
-    rare = RareBinRecall(cfg.prior_path)
+    rare = RareBinRecall(eval_prior)                  # same rare set for every run
     sums, n = {}, 0
 
     def acc(name, v):
@@ -57,7 +66,7 @@ def evaluate(cfg, G, device, test_list: str, max_images: int = 0, batch_size: in
         pred = lab_to_rgb_normalized(L, G(L))
         acc("psnr", psnr(pred, gt)); acc("ssim", ssim(pred, gt))
         acc("lpips", lp(pred * 2 - 1, gt * 2 - 1).flatten())
-        acc("hist_intersection", hist_intersection(pred, gt, cfg.K))
+        acc("hist_intersection", hist_intersection(pred, gt, eval_K))
         gap, cp, cg = colorfulness_gap(pred, gt)
         acc("colorfulness_gap", gap); acc("colorfulness_pred", cp); acc("colorfulness_gt", cg)
         rare.update(pred, gt)

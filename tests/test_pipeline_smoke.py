@@ -39,6 +39,6 @@ def test_prior_train_eval(tiny_data):
     assert (d / "results" / "smoke" / "last.pt").exists()
     main(cfg)                                                   # resume path must not crash
     G = load_generator(cfg, "last", "ours", "cpu")
-    res = evaluate(cfg, G, "cpu", cfg.test_list, batch_size=3)
+    res = evaluate(cfg, G, "cpu", cfg.test_list, batch_size=3, eval_prior=cfg.prior_path, eval_K=cfg.K)
     for k in ["fid", "lpips", "psnr", "ssim", "hist_intersection", "colorfulness_gap", "rare_bin_recall"]:
         assert np.isfinite(res[k]), k
