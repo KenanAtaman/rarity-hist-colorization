@@ -1,0 +1,9 @@
+# Final study (40 epochs, seed 0): L1 regression + rarity-weighted multi-scale L_hist, no discriminator
+name: l1only_hist_e40_s0
+seed: 0
+epochs: 40
+lambda_gan: 0.0
+lambda_h: 1.0
+rarity: true
+multiscale: true
+grid: 4

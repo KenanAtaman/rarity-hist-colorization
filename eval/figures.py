@@ -104,17 +104,23 @@ def prior_figure(prior_path: str, out: str):
 
 def curves(cfg, runs, out: str):
     keys = [("loss_G", "Generator loss"), ("l1", "L1 (train)"), ("hist", "L_hist (train)"), ("val_l1", "L1 (val)")]
-    fig, axes = plt.subplots(1, len(keys), figsize=(4 * len(keys), 3.2))
-    for name, label in _existing(cfg, runs, "log.csv"):
+    fig, axes = plt.subplots(1, len(keys), figsize=(4 * len(keys), 3.6))
+    handles = {}
+    # One fixed colour per run (by its position in --runs), so a run has the same colour in
+    # every panel even when it is missing from one of them (e.g. vanilla has no L_hist).
+    for i, (name, label) in enumerate(_existing(cfg, runs, "log.csv")):
         rows = _epoch_rows(os.path.join(cfg.results_dir, name))
         ep = [int(r["epoch"]) for r in rows]
         for ax, (k, _) in zip(axes, keys):
             vals = [float(r[k]) for r in rows]
             if any(v != 0 for v in vals):                      # skip terms a run does not use
-                ax.plot(ep, vals, label=label)
+                (line,) = ax.plot(ep, vals, color=f"C{i}", label=label, linewidth=1.8)
+                handles[label] = line
     for ax, (_, t) in zip(axes, keys):
-        ax.set_title(t, fontsize=10); ax.set_xlabel("epoch"); ax.legend(fontsize=8)
-    fig.tight_layout(); fig.savefig(out, dpi=200); plt.close(fig)
+        ax.set_title(t, fontsize=13); ax.set_xlabel("epoch", fontsize=12); ax.tick_params(labelsize=11)
+    # A single legend below the panels, so it never covers the curves.
+    fig.legend(handles.values(), handles.keys(), loc="lower center", ncol=len(handles), fontsize=12, frameon=False)
+    fig.tight_layout(rect=(0, 0.08, 1, 1)); fig.savefig(out, dpi=200); plt.close(fig)
 
 
 if __name__ == "__main__":

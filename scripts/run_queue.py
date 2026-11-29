@@ -9,6 +9,8 @@ stop (or a Colab disconnect) continues where it left off:
   - a missing prior (K / gamma ablations) is computed on the train split, saved in --priors_dir
     and linked into artifacts/;
   - training is skipped when log.csv already has the last epoch, otherwise it resumes from last.pt;
+    a training process that crashes (data-loader crash, Drive hiccup, ...) is restarted up to
+    TRAIN_RETRIES times, resuming from last.pt; a NaN / inf loss is never retried;
   - evaluation is skipped when metrics.json (metrics_places.json) exists.
 "zhang" in the list evaluates the pretrained Zhang et al. model (no training).
 
@@ -41,6 +43,9 @@ PLACES_ARGS = ["--data_root", "data/places", "--test_list", "artifacts/splits/pl
 
 STALE_S = 15 * 60          # a RUNNING mark not refreshed for this long belongs to a dead tab
 HEARTBEAT_S = 60
+TRAIN_RETRIES = 2          # extra attempts after a crashed training process (each resumes from last.pt)
+RETRY_WAIT_S = 60
+EXIT_NONFINITE = 3         # = src.train.EXIT_NONFINITE (kept here so the queue does not import torch code)
 
 
 class Stopped(Exception):
@@ -186,9 +191,19 @@ def work(item: str, a, py: str):
     if training_finished(cfg):
         print(f"skip training: {cfg.name} already has epoch {cfg.epochs - 1}", flush=True)
     else:
-        run([py, "-m", "src.train", "--config", item, "--results_dir", a.results_dir,
-             "--num_workers", a.num_workers])
-        if not training_finished(cfg):                 # crashed before the last epoch
+        cmd = [py, "-m", "src.train", "--config", item, "--results_dir", a.results_dir,
+               "--num_workers", a.num_workers]
+        for attempt in range(TRAIN_RETRIES + 1):
+            code = run(cmd)
+            if training_finished(cfg):
+                break
+            if code == EXIT_NONFINITE:
+                raise RuntimeError(f"{cfg.name}: loss became NaN / inf (not retried)")
+            if attempt < TRAIN_RETRIES:
+                print(f"!! {cfg.name}: training exited with code {code} before epoch {cfg.epochs - 1}; "
+                      f"retrying from last.pt in {RETRY_WAIT_S}s ({attempt + 1}/{TRAIN_RETRIES})", flush=True)
+                time.sleep(RETRY_WAIT_S)
+        else:
             raise RuntimeError(f"{cfg.name}: training did not reach epoch {cfg.epochs - 1}")
     evaluate([py, "-m", "eval.evaluate", "--config", item, "--results_dir", a.results_dir],
              os.path.join(a.results_dir, cfg.name), a.places)

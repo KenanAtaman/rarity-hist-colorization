@@ -1,0 +1,6 @@
+# Final study (40 epochs, seed 1): L1 regression only, no discriminator
+name: l1only_e40_s1
+seed: 1
+epochs: 40
+lambda_gan: 0.0
+lambda_h: 0.0

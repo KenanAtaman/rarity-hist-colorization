@@ -1,0 +1,5 @@
+# Final study (40 epochs, seed 0): vanilla Pix2Pix
+name: vanilla_e40_s0
+seed: 0
+epochs: 40
+lambda_h: 0.0

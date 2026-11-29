@@ -38,10 +38,12 @@ def build(tab: int = 1, n_tabs: int = 1) -> dict:
     title = ("# Colab runner: Runtime -> Run all\n"
              "Generated from `run_experiment.ipynb` by `scripts/make_colab_notebooks.py`; edit that notebook, "
              "not this one.\n\n"
-             "Runs every experiment of the project in priority order (main table first, then the ablations).\n\n"
-             "1. Runtime -> Change runtime type -> **L4 GPU**.\n"
+             "Runs the final study (40 epochs, `configs/final/`) in priority order; see Section 4.\n\n"
+             "1. Runtime -> Change runtime type -> **A100 GPU** (about 4x faster than an L4 for this model).\n"
              "2. Runtime -> **Run all**. Allow the Drive access; paste the GitHub token if asked.\n"
-             "3. Keep the tab open. After a disconnect or a stop: **Run all** again, it continues where it stopped.")
+             "3. Keep the tab open. After a disconnect or a stop: **Run all** again, it continues where it stopped.\n"
+             "4. When it ends, check the `queue finished` line at the bottom of Section 4: it names any run that "
+             "failed (Run all again retries it).")
     cells[0] = {"cell_type": "markdown", "metadata": {}, "source": _lines(title)}
 
     for c in cells:
@@ -51,7 +53,7 @@ def build(tab: int = 1, n_tabs: int = 1) -> dict:
     assert any(f"N_TABS, TAB = {n_tabs}, {tab}" in "".join(c["source"]) for c in cells), "queue cell not found"
 
     nb["cells"] = cells
-    nb["metadata"].setdefault("colab", {})["gpuType"] = "L4"
+    nb["metadata"].setdefault("colab", {})["gpuType"] = "A100"
     nb["metadata"]["colab"]["name"] = "colab_run_all.ipynb"
     return nb
 

@@ -1,4 +1,5 @@
-# Ablation: gamma=0 (pure inverse-frequency weights; needs its own prior)
+# Ablation: gamma=0 (pure inverse-frequency weights). Not usable: w = 1/p_tilde is infinite on
+# bins the train set never fills, so the loss is NaN from step 0 (the 20-epoch run). See gamma0.1.yaml.
 name: abl_gamma0.0
 lambda_h: 1.0
 gamma: 0.0

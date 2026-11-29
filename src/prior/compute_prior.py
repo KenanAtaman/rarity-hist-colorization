@@ -39,6 +39,9 @@ if __name__ == "__main__":
     cfg = load_config()
     assert "train" in cfg.train_list, "the prior must be computed on the TRAINING split only"
     p, p_tilde, w = compute_prior(cfg)
+    # gamma = 0 gives w = 1/p_tilde, which is infinite on bins the train set never fills.
+    if not torch.isfinite(w).all():
+        raise SystemExit(f"non-finite rarity weights for gamma={cfg.gamma}: use gamma > 0")
     np.savez(cfg.prior_path, p=p.numpy(), p_tilde=p_tilde.numpy(), w_k=w.numpy(),
              K=cfg.K, gamma=cfg.gamma, sigma=cfg.prior_sigma)
     print(f"saved {cfg.prior_path}: w_k range [{w.min():.3g}, {w.max():.3g}]")

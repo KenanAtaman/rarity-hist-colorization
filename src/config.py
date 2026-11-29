@@ -52,6 +52,7 @@ class Config:
     lambda_colorful: float = 0.0     # >0 => DDColor-style colorfulness loss
 
     # ---- Pix2Pix ---------------------------------------------------------
+    lambda_gan: float = 1.0          # 0 => no discriminator at all ("L1-only" regression baseline)
     lambda_l1: float = 100.0
     lr: float = 2e-4
     beta1: float = 0.5

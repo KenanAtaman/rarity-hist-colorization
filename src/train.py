@@ -4,8 +4,10 @@
     python -m src.train --config configs/ours_full.yaml --grid 8
 
 Total generator objective (proposal Sec. III):
-    L = L_cGAN + lambda_1 * L_L1 + lambda_h * L_hist  (+ lambda_c * L_col for the DDColor baseline)
-lambda_h = 0 and lambda_colorful = 0 gives vanilla Pix2Pix.
+    L = lambda_gan * L_cGAN + lambda_1 * L_L1 + lambda_h * L_hist  (+ lambda_c * L_col for the DDColor baseline)
+lambda_h = 0 and lambda_colorful = 0 gives vanilla Pix2Pix (lambda_gan = 1).
+lambda_gan = 0 drops the discriminator entirely: a plain L1 regression model ("L1-only"), the setting
+in which regression losses are known to desaturate most.
 
 Outputs in results/<name>/: config.yaml, log.csv, last.pt (resumable), best.pt (lowest val L1),
 tensorboard logs and samples/epoch_XXX.png (L | prediction | ground truth).
@@ -14,15 +16,20 @@ Stopping safely: last.pt is written at the end of every epoch AND every `ckpt_mi
 inside an epoch, so a Colab disconnect loses at most a few minutes. Interrupting the run
 (Colab stop button / Ctrl+C / SIGTERM) also writes last.pt before exiting. Re-running the same
 command resumes, mid-epoch if needed. Checkpoints are written atomically (tmp file + rename), so a
-kill during saving never corrupts the previous last.pt.
+kill during saving never corrupts the previous last.pt; a failed write (e.g. a Drive hiccup) is retried.
+
+Non-finite loss (NaN / inf): the run stops at once WITHOUT saving, so last.pt keeps the last good
+weights, and the process exits with code EXIT_NONFINITE (the run queue does not retry such runs).
 """
 from __future__ import annotations
 
 import csv
 import dataclasses
+import math
 import os
 import random
 import signal
+import sys
 import time
 
 import numpy as np
@@ -37,6 +44,12 @@ from .data.dataset import make_loader
 from .losses.colorfulness import colorfulness_loss
 from .losses.hist_loss import build_hist_loss
 from .models import build_models
+
+EXIT_NONFINITE = 3          # process exit code when the loss became NaN / inf
+
+
+class NonFiniteLoss(RuntimeError):
+    pass
 
 
 def set_seed(seed: int):
@@ -56,11 +69,12 @@ def to_Lab_norm(rgb: torch.Tensor):
 
 def generator_loss(cfg: Config, D, hist_loss, L, ab_real, ab_fake):
     """All generator-side terms. Returns (total, dict of the individual terms for logging)."""
-    bce = F.binary_cross_entropy_with_logits
-    logits = D(L, ab_fake)
-    terms = {"gan": bce(logits, torch.ones_like(logits)),
-             "l1": F.l1_loss(ab_fake, ab_real)}
-    total = terms["gan"] + cfg.lambda_l1 * terms["l1"]
+    terms = {"l1": F.l1_loss(ab_fake, ab_real)}
+    total = cfg.lambda_l1 * terms["l1"]
+    if cfg.lambda_gan > 0:                         # L1-only runs never call D
+        logits = D(L, ab_fake)
+        terms["gan"] = F.binary_cross_entropy_with_logits(logits, torch.ones_like(logits))
+        total = total + cfg.lambda_gan * terms["gan"]
     if hist_loss is not None:
         terms["hist"] = hist_loss(ab_fake.float(), ab_real.float())
         total = total + cfg.lambda_h * terms["hist"]
@@ -76,10 +90,19 @@ def discriminator_loss(D, L, ab_real, ab_fake):
     return 0.5 * (bce(real, torch.ones_like(real)) + bce(fake, torch.zeros_like(fake)))
 
 
-def save_atomic(obj, path: str):
-    """torch.save to a temp file, then rename: the old file survives a crash during the write."""
-    torch.save(obj, path + ".tmp")
-    os.replace(path + ".tmp", path)
+def save_atomic(obj, path: str, tries: int = 3, wait_s: float = 30.0):
+    """torch.save to a temp file, then rename: the old file survives a crash during the write.
+    A failed write (Google Drive sometimes drops a large write) is retried before giving up."""
+    for attempt in range(1, tries + 1):
+        try:
+            torch.save(obj, path + ".tmp")
+            os.replace(path + ".tmp", path)
+            return
+        except OSError as e:
+            if attempt == tries:
+                raise
+            print(f"   save of {path} failed ({e}); retrying in {wait_s:.0f}s", flush=True)
+            time.sleep(wait_s)
 
 
 def _raise_interrupt(signum, frame):
@@ -119,7 +142,9 @@ def main(cfg: Config):
 
     train_dl = make_loader(cfg, cfg.train_list, train=True)
     val_dl = make_loader(cfg, cfg.val_list, train=False)
-    fixed = next(iter(make_loader(cfg, cfg.val_list, False, batch_size=cfg.n_samples)))
+    # Fixed images for the per-epoch sample grid (no worker processes: one batch only).
+    fixed = next(iter(make_loader(dataclasses.replace(cfg, num_workers=0), cfg.val_list, False,
+                                  batch_size=cfg.n_samples)))
 
     G, D = build_models()
     G, D = G.to(device), D.to(device)
@@ -177,14 +202,21 @@ def main(cfg: Config):
                     break
                 L, ab = to_Lab_norm(rgb.to(device, non_blocking=True))
                 fake = G(L)
-                # ---- D step
-                opt_D.zero_grad(set_to_none=True)
-                lD = discriminator_loss(D, L, ab, fake)
-                lD.backward(); opt_D.step()
+                # ---- D step (skipped in L1-only runs)
+                if cfg.lambda_gan > 0:
+                    opt_D.zero_grad(set_to_none=True)
+                    lD = discriminator_loss(D, L, ab, fake)
+                    lD.backward(); opt_D.step()
+                else:
+                    lD = torch.zeros((), device=device)
                 # ---- G step
                 opt_G.zero_grad(set_to_none=True)
                 lG, terms = generator_loss(cfg, D, hist_loss, L, ab, fake)
                 lG.backward(); opt_G.step()
+                # Stop on NaN / inf before anything is saved: last.pt keeps the last good weights.
+                if not (math.isfinite(lG.item()) and math.isfinite(lD.item())):
+                    raise NonFiniteLoss(f"non-finite loss at epoch {epoch}, step {step + 1}: "
+                                        f"loss_G={lG.item()}, loss_D={lD.item()}")
 
                 step += 1; cnt += 1; ep_cnt += 1; done += 1
                 for k, v in {"loss_D": lD, "loss_G": lG, **terms}.items():
@@ -240,4 +272,8 @@ def main(cfg: Config):
 
 
 if __name__ == "__main__":
-    main(load_config())
+    try:
+        main(load_config())
+    except NonFiniteLoss as e:
+        print(f"\n!! {e}. last.pt was NOT overwritten. Not retrying: change the config.", flush=True)
+        sys.exit(EXIT_NONFINITE)

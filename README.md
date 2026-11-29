@@ -22,7 +22,7 @@ Team members: see [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md) for the project sum
 | `src/baselines/zhang.py` | Pretrained Zhang et al. (ECCV 2016) |
 | `src/train.py` | Training loop (resumable) |
 | `eval/` | FID, LPIPS, PSNR, SSIM, histogram intersection, colorfulness gap, rare-bin recall |
-| `configs/` | 4 baseline/main configs + `ablations/` |
+| `configs/` | 4 baseline/main configs + `ablations/` (20-epoch study) + `final/` (40-epoch study: seeds, L1-only) |
 | `notebooks/run_experiment.ipynb` | Thin Colab runner |
 | `tests/` | Unit tests for losses (gradients, NaN-safety, normalization), metrics and an end-to-end smoke test |
 
@@ -48,6 +48,7 @@ Team members: see [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md) for the project sum
 | + DDColor colorfulness loss | `configs/baseline_colorfulness.yaml` |
 | Ours (rarity-weighted, multi-scale 4x4) | `configs/ours_full.yaml` |
 | Ablations (rarity, global vs multi-scale, 8x8, K, sigma, gamma, lambda_h) | `configs/ablations/*.yaml` |
+| Final study, 40 epochs: vanilla / ours (3 seeds), L1-only with and without L_hist (no discriminator, `lambda_gan: 0`), other baselines | `configs/final/*.yaml` |
 
 ## Notes
 - The rarity prior is computed once on the training split only and never on val/test.

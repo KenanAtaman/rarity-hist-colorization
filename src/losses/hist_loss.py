@@ -69,5 +69,7 @@ def build_hist_loss(cfg) -> Optional[RarityHistLoss]:
         w = torch.from_numpy(prior["w_k"])
         if w.shape != (cfg.K, cfg.K):
             raise ValueError(f"{cfg.prior_path} has K={w.shape[0]}, but cfg.K={cfg.K}")
+        if not torch.isfinite(w).all():         # e.g. gamma = 0: w = 1/p_tilde is inf on empty bins
+            raise ValueError(f"{cfg.prior_path} has non-finite rarity weights (gamma={cfg.gamma})")
     return RarityHistLoss(K=cfg.K, sigma=cfg.sigma, grid=cfg.grid,
                           multiscale=cfg.multiscale, beta=cfg.beta, eps=cfg.eps, w=w)
