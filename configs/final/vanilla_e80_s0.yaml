@@ -1,0 +1,5 @@
+# Final study (80 epochs, seed 0; check whether 40 epochs are enough): vanilla Pix2Pix
+name: vanilla_e80_s0
+seed: 0
+epochs: 80
+lambda_h: 0.0

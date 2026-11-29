@@ -139,11 +139,11 @@ def test_seed_table(tmp_path):
 
 def test_final_configs_are_consistent():
     paths = sorted(glob.glob(os.path.join(REPO, "configs", "final", "*.yaml")))
-    assert len(paths) == 12
+    assert len(paths) == 14
     names = set()
     for p in paths:
         cfg = load_config(["--config", p])
         assert cfg.name == os.path.basename(p)[:-5], p      # folder name = file name
-        assert cfg.epochs == 40 and cfg.name.endswith(f"_s{cfg.seed}"), p
+        assert cfg.epochs in (40, 80) and f"_e{cfg.epochs}_s{cfg.seed}" in cfg.name + "_", p
         names.add(cfg.name)
     assert len(names) == len(paths)

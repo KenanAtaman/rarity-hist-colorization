@@ -1,0 +1,8 @@
+# Final study (80 epochs, seed 0; check whether 40 epochs are enough): Pix2Pix + rarity-weighted multi-scale L_hist (ours)
+name: ours_e80_s0
+seed: 0
+epochs: 80
+lambda_h: 1.0
+rarity: true
+multiscale: true
+grid: 4

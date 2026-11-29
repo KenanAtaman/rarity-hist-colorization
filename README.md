@@ -48,7 +48,7 @@ Team members: see [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md) for the project sum
 | + DDColor colorfulness loss | `configs/baseline_colorfulness.yaml` |
 | Ours (rarity-weighted, multi-scale 4x4) | `configs/ours_full.yaml` |
 | Ablations (rarity, global vs multi-scale, 8x8, K, sigma, gamma, lambda_h) | `configs/ablations/*.yaml` |
-| Final study, 40 epochs: vanilla / ours (3 seeds), L1-only with and without L_hist (no discriminator, `lambda_gan: 0`), other baselines | `configs/final/*.yaml` |
+| Final study, 40 epochs: vanilla / ours (3 seeds), L1-only with and without L_hist (no discriminator, `lambda_gan: 0`), other baselines; vanilla / ours at 80 epochs as a training-length check | `configs/final/*.yaml` |
 
 ## Notes
 - The rarity prior is computed once on the training split only and never on val/test.
