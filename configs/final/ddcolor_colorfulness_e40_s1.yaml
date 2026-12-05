@@ -1,0 +1,6 @@
+# Final study (40 epochs, seed 1): Pix2Pix + DDColor-style colourfulness loss (B3)
+name: ddcolor_colorfulness_e40_s1
+seed: 1
+epochs: 40
+lambda_h: 0.0
+lambda_colorful: 0.5

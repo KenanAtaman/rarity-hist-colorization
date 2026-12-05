@@ -50,3 +50,28 @@ def test_vanilla_has_only_gan_and_l1():
     L = torch.randn(1, 1, 256, 256)
     _, terms = generator_loss(Config(), D, None, L, torch.zeros(1, 2, 256, 256), G(L))
     assert set(terms) == {"gan", "l1"}
+
+
+def test_zhang_annealed_mean_decoding():
+    """Baseline (4): T = 1 is the plain expectation over the 313 bins; a small T moves the
+    output to the most likely bin's colour (annealed mean of Zhang et al., T = 0.38 in the paper).
+    No pretrained weights needed: the logits are replaced by fixed values with a hook."""
+    from src.baselines.zhang import ZhangECCV16
+
+    torch.manual_seed(0)
+    logits = torch.randn(1, 313, 4, 4)
+    logits[:, 7] += 10.0                                       # bin 7 is the most likely everywhere
+    centers = torch.randn(2, 313)                              # stand-in for the 313 ab bin centres
+    out = {}
+    for T in (1.0, 0.38, 1e-3):
+        net = ZhangECCV16(T=T).eval()
+        net.model_out.weight.data = centers[:, :, None, None].clone()
+        net.model8.register_forward_hook(lambda m, i, o: logits)
+        with torch.no_grad():
+            out[T] = net(torch.zeros(1, 1, 16, 16))
+    mean = (torch.softmax(logits, 1)[0, :, 0, 0, None] * centers.T).sum(0)
+    assert torch.allclose(out[1.0][0, :, 0, 0], mean, atol=1e-5)
+    assert torch.allclose(out[1e-3][0, :, 0, 0], centers[:, 7], atol=1e-4)
+    # the annealed mean lies between the plain mean and the mode
+    d = lambda a: (a[0, :, 0, 0] - centers[:, 7]).norm()
+    assert d(out[1e-3]) < d(out[0.38]) < d(out[1.0])

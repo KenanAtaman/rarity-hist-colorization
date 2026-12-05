@@ -1,0 +1,7 @@
+# Final study (40 epochs, seed 2): Pix2Pix + unweighted global histogram loss (B2)
+name: hist_global_unweighted_e40_s2
+seed: 2
+epochs: 40
+lambda_h: 1.0
+rarity: false
+multiscale: false

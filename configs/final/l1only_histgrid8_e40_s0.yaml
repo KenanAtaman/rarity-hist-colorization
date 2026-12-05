@@ -1,0 +1,10 @@
+# L1-only component ablation (40 epochs, seed 0): rarity-weighted L_hist, global + 8x8 patches,
+# no discriminator. Paired with l1only_hist_e40_s0 (4x4).
+name: l1only_histgrid8_e40_s0
+seed: 0
+epochs: 40
+lambda_gan: 0.0
+lambda_h: 1.0
+rarity: true
+multiscale: true
+grid: 8

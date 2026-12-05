@@ -1,0 +1,9 @@
+# Ablation of the proposal at the final setting (Pix2Pix + L_hist, 40 epochs, seed 0); default:
+# rarity on, global + 4x4, K = 32, sigma = 0.75, gamma = 0.5, lambda_h = 1. Compare with ours_e40_s*.
+# This run: gamma = 0.1 (closer to pure inverse frequency; gamma = 0 gives infinite weights).
+name: ours_gamma0.1_e40_s0
+seed: 0
+epochs: 40
+lambda_h: 1.0
+gamma: 0.1
+prior_path: artifacts/prior_K32_g0.1.npz

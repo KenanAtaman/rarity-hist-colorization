@@ -46,11 +46,12 @@ def test_queue_runs_then_skips(tiny_cfg):
     assert (tmp_path / "drive_priors" / "prior_K8.npz").exists()          # prior saved on "Drive"
     assert os.path.islink(tmp_path / "artifacts" / "prior_K8.npz")       # and linked for training
     assert (run_dir / "last.pt").exists() and (run_dir / "metrics.json").exists()
-    assert "queue finished" in out1
+    assert (run_dir / "ab_stats.npz").exists()                            # analysis statistics too
+    assert "queue finished" in out1 and "FAILED" not in out1
 
     out2 = _queue(tmp_path, cfg_path)
     assert "skip training" in out2 and "metrics.json exists" in out2
-    assert "src.train" not in out2 and "eval.evaluate" not in out2
+    assert "src.train" not in out2 and "eval.evaluate" not in out2 and "eval.ab_stats" not in out2
 
 
 def _load_queue_module():

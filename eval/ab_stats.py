@@ -2,8 +2,8 @@
 
     python -m eval.ab_stats --results_dir results vanilla_e40_s0 ours_e40_s0 l1only_e40_s0 zhang
 
-For every run (folder results/<run>/ with config.yaml and last.pt; "zhang" = the pretrained
-Zhang et al. model) this writes results/<run>/ab_stats.npz, and skips runs that already have it:
+For every run (folder results/<run>/ with config.yaml and last.pt; "zhang" / "zhang_annealed" =
+the pretrained Zhang et al. model with mean / annealed-mean decoding) this writes results/<run>/ab_stats.npz, and skips runs that already have it:
 
     conf     (K*K, K*K) int64   pixel counts, row = ground-truth ab bin, column = predicted ab bin
     cf_pred  (N,) float32       per-image colourfulness of the prediction
@@ -24,7 +24,7 @@ import os
 import numpy as np
 import torch
 
-from eval.evaluate import EVAL_K, load_generator
+from eval.evaluate import EVAL_K, ZHANG_MODELS, load_generator
 from eval.metrics import colorfulness_gap, hist_intersection
 from eval.metrics.image_metrics import ab_bin_index
 from src.config import load_config
@@ -102,9 +102,9 @@ def group_stats(conf: np.ndarray, groups: np.ndarray) -> dict:
 def main(argv=None) -> list:
     """Compute ab_stats.npz for every run; returns the runs that failed."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("runs", nargs="+", help="run folder names under --results_dir; 'zhang' = pretrained baseline")
+    ap.add_argument("runs", nargs="+", help="run folder names under --results_dir; 'zhang' / 'zhang_annealed' = pretrained baseline")
     ap.add_argument("--results_dir", default="results")
-    ap.add_argument("--test_list", default="artifacts/splits/coco_test.txt")
+    ap.add_argument("--test_list", default=None, help="default: the run's own test_list (COCO test split)")
     ap.add_argument("--num_workers", type=int, default=4)
     ap.add_argument("--force", action="store_true", help="recompute even if ab_stats.npz exists")
     args = ap.parse_args(argv)
@@ -115,15 +115,15 @@ def main(argv=None) -> list:
         if os.path.exists(out) and not args.force:
             print(f"skip {run}: {out} exists"); continue
         try:
-            if run == "zhang":
-                cfg = load_config(["--name", "zhang", "--results_dir", args.results_dir])
+            if run in ZHANG_MODELS:
+                cfg = load_config(["--name", run, "--results_dir", args.results_dir])
             else:
                 cfg = load_config(["--config", os.path.join(args.results_dir, run, "config.yaml"),
                                    "--results_dir", args.results_dir])
             cfg.num_workers = args.num_workers
             device = pick_device(cfg.device)
-            G = load_generator(cfg, "last", "zhang" if run == "zhang" else "ours", device)
-            res = run_stats(cfg, G, device, args.test_list)
+            G = load_generator(cfg, "last", run if run in ZHANG_MODELS else "ours", device)
+            res = run_stats(cfg, G, device, args.test_list or cfg.test_list)
             os.makedirs(os.path.dirname(out), exist_ok=True)
             tmp = out + ".tmp.npz"
             np.savez_compressed(tmp, **res)

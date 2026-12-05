@@ -6,6 +6,12 @@ repository, MIT licence). Nothing is trained here: it is evaluated as-is.
 
 Interface matches our generator: normalised L (B,1,H,W) in [-1,1] -> normalised ab
 (B,2,H,W) in ~[-1,1] (we divide Zhang's ab by 110, the project convention).
+
+Decoding: the network predicts a distribution over 313 quantised ab bins per pixel. The released
+PyTorch model decodes it with the plain expectation (mean), which pulls colours toward gray.
+The paper decodes with the "annealed mean" instead: the distribution is sharpened with a
+temperature T (softmax of logits / T) before taking the expectation, with T = 0.38 as in
+the paper. `load_zhang(T=...)` selects the decoding; T = 1 is the released mean.
 """
 from __future__ import annotations
 
@@ -27,8 +33,9 @@ def _stage(chans, dilation=1, stride_last=False):
 
 
 class ZhangECCV16(nn.Module):
-    def __init__(self):
+    def __init__(self, T: float = 1.0):
         super().__init__()
+        self.T = T                                  # decoding temperature: 1 = mean, 0.38 = paper
         self.model1 = _stage([1, 64, 64], stride_last=True)
         self.model2 = _stage([64, 128, 128], stride_last=True)
         self.model3 = _stage([128, 256, 256, 256], stride_last=True)
@@ -50,13 +57,17 @@ class ZhangECCV16(nn.Module):
         x = L_n / 2.0
         x = self.model1(x); x = self.model2(x); x = self.model3(x); x = self.model4(x)
         x = self.model5(x); x = self.model6(x); x = self.model7(x); x = self.model8(x)
-        ab = self.upsample4(self.model_out(self.softmax(x)))   # in units of 110
+        ab = self.upsample4(self.model_out(self.softmax(x / self.T)))   # in units of 110
         return ab                                              # == ab / 110 already
 
 
-def load_zhang(device="cpu") -> ZhangECCV16:
-    """Download (cached by torch.hub) and load the pretrained weights; eval mode."""
-    net = ZhangECCV16()
+ANNEALED_T = 0.38                                   # temperature used in the paper
+
+
+def load_zhang(device="cpu", T: float = 1.0) -> ZhangECCV16:
+    """Download (cached by torch.hub) and load the pretrained weights; eval mode.
+    T = 1: released decoding (mean); T = ANNEALED_T: annealed mean of the paper."""
+    net = ZhangECCV16(T=T)
     state = torch.hub.load_state_dict_from_url(WEIGHTS_URL, map_location="cpu", check_hash=True)
     net.load_state_dict(state, strict=True)
     for p in net.parameters():

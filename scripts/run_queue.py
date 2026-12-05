@@ -11,8 +11,11 @@ stop (or a Colab disconnect) continues where it left off:
   - training is skipped when log.csv already has the last epoch, otherwise it resumes from last.pt;
     a training process that crashes (data-loader crash, Drive hiccup, ...) is restarted up to
     TRAIN_RETRIES times, resuming from last.pt; a NaN / inf loss is never retried;
-  - evaluation is skipped when metrics.json (metrics_places.json) exists.
-"zhang" in the list evaluates the pretrained Zhang et al. model (no training).
+  - evaluation is skipped when metrics.json (metrics_places.json) exists;
+  - the dataset-level ab statistics for the analysis figures (eval/ab_stats.py, COCO test set) are
+    computed after the evaluation and skipped when ab_stats.npz exists.
+"zhang" / "zhang_annealed" in the list evaluate the pretrained Zhang et al. model with the released
+mean decoding / the paper's annealed-mean decoding (no training).
 
 Stop button / Ctrl+C: the running training step saves last.pt (see src/train.py) and the queue
 stops instead of moving on to the next run.
@@ -39,6 +42,7 @@ from src.config import load_config  # noqa: E402
 
 PLACES_ARGS = ["--data_root", "data/places", "--test_list", "artifacts/splits/places_test.txt",
                "--tag", "places"]
+ZHANG_ITEMS = ("zhang", "zhang_annealed")    # = eval.evaluate.ZHANG_MODELS (not imported: no torch here)
 
 
 STALE_S = 15 * 60          # a RUNNING mark not refreshed for this long belongs to a dead tab
@@ -136,9 +140,19 @@ def evaluate(base: list, out_dir: str, places: bool):
             raise RuntimeError(f"evaluation failed: {' '.join(base + extra)}")
 
 
+def ab_stats(name: str, a, py: str):
+    """Dataset-level ab statistics of a finished run (eval/ab_stats.py), unless already saved."""
+    if os.path.exists(os.path.join(a.results_dir, name, "ab_stats.npz")):
+        print(f"skip: {name}/ab_stats.npz exists", flush=True)
+    elif run([py, "-m", "eval.ab_stats", name, "--results_dir", a.results_dir,
+              "--num_workers", a.num_workers]) != 0 or \
+            not os.path.exists(os.path.join(a.results_dir, name, "ab_stats.npz")):
+        raise RuntimeError(f"ab statistics failed for {name}")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("runs", nargs="+", help="config paths, or 'zhang'")
+    ap.add_argument("runs", nargs="+", help="config paths, or 'zhang' / 'zhang_annealed'")
     ap.add_argument("--results_dir", required=True)
     ap.add_argument("--priors_dir", required=True)
     ap.add_argument("--places", action="store_true", help="also evaluate on the Places365 subset")
@@ -158,7 +172,7 @@ def main():
     try:
         for i, item in enumerate(order, 1):
             print(f"\n======== [{i}/{len(order)}] {item} ========", flush=True)
-            name = "zhang" if item == "zhang" else load_config(["--config", item]).name
+            name = item if item in ZHANG_ITEMS else load_config(["--config", item]).name
             claim = Claim(os.path.join(a.results_dir, name), owner)
             if claim.busy_elsewhere():
                 print(f"skip: another tab is working on {name}", flush=True)
@@ -180,10 +194,11 @@ def main():
 
 
 def work(item: str, a, py: str):
-    """Prior (if missing) -> train (unless finished) -> evaluate (unless done) for one item."""
-    if item == "zhang":
-        evaluate([py, "-m", "eval.evaluate", "--name", "zhang", "--model", "zhang",
-                  "--results_dir", a.results_dir], os.path.join(a.results_dir, "zhang"), a.places)
+    """Prior (if missing) -> train (unless finished) -> evaluate -> ab statistics (unless done)."""
+    if item in ZHANG_ITEMS:
+        evaluate([py, "-m", "eval.evaluate", "--name", item, "--model", item,
+                  "--results_dir", a.results_dir], os.path.join(a.results_dir, item), a.places)
+        ab_stats(item, a, py)
         return
     cfg = load_config(["--config", item, "--results_dir", a.results_dir])
     if cfg.lambda_h > 0 and cfg.rarity:
@@ -207,6 +222,7 @@ def work(item: str, a, py: str):
             raise RuntimeError(f"{cfg.name}: training did not reach epoch {cfg.epochs - 1}")
     evaluate([py, "-m", "eval.evaluate", "--config", item, "--results_dir", a.results_dir],
              os.path.join(a.results_dir, cfg.name), a.places)
+    ab_stats(cfg.name, a, py)
 
 
 if __name__ == "__main__":

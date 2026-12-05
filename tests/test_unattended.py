@@ -112,6 +112,7 @@ def test_queue_retries_crashed_training(monkeypatch, codes, finished_after, ok):
     monkeypatch.setattr(q, "run", fake_run)
     monkeypatch.setattr(q, "training_finished", lambda cfg: finished_after is not None and len(calls) >= finished_after)
     monkeypatch.setattr(q, "evaluate", lambda *a, **k: None)
+    monkeypatch.setattr(q, "ab_stats", lambda *a, **k: None)
     monkeypatch.setattr(q, "RETRY_WAIT_S", 0)
     a = types.SimpleNamespace(results_dir="unused", priors_dir="unused", num_workers="0", places=False)
     if ok:
@@ -139,7 +140,10 @@ def test_seed_table(tmp_path):
 
 def test_final_configs_are_consistent():
     paths = sorted(glob.glob(os.path.join(REPO, "configs", "final", "*.yaml")))
-    assert len(paths) == 19                                  # 14 + 5 rarity-off runs (Dec 2026)
+    assert len(paths) == 32
+    ablations = sorted(glob.glob(os.path.join(REPO, "configs", "ablations_e40", "*.yaml")))
+    assert len(ablations) == 10                              # proposal ablations at the final setting
+    paths += ablations
     names = set()
     for p in paths:
         cfg = load_config(["--config", p])
