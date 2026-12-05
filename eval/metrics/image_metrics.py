@@ -43,6 +43,13 @@ def hist_intersection(pred: torch.Tensor, gt: torch.Tensor, K: int = 32) -> torc
     return torch.minimum(ab_hist_hard(pred, K), ab_hist_hard(gt, K)).sum(dim=(1, 2))
 
 
+def ab_bin_index(rgb: torch.Tensor, K: int) -> torch.Tensor:
+    """Flat hard ab bin index (a_bin * K + b_bin) of every pixel, (B*H*W,) int64."""
+    _, ab = normalize_lab(rgb_to_lab(rgb))
+    idx = ((ab + 1) / 2 * K).floor().long().clamp(0, K - 1)
+    return (idx[:, 0] * K + idx[:, 1]).flatten()
+
+
 class RareBinRecall:
     """Recall of the rarest ab bins.
 
@@ -69,9 +76,7 @@ class RareBinRecall:
         self.hit = self.gt_rare = self.pred_rare = self.total = 0
 
     def _flat_idx(self, rgb):
-        _, ab = normalize_lab(rgb_to_lab(rgb))
-        idx = ((ab + 1) / 2 * self.K).floor().long().clamp(0, self.K - 1)
-        return (idx[:, 0] * self.K + idx[:, 1]).flatten()
+        return ab_bin_index(rgb, self.K)
 
     def update(self, pred: torch.Tensor, gt: torch.Tensor):
         m = self.rare.to(pred.device)

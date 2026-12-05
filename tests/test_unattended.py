@@ -139,7 +139,7 @@ def test_seed_table(tmp_path):
 
 def test_final_configs_are_consistent():
     paths = sorted(glob.glob(os.path.join(REPO, "configs", "final", "*.yaml")))
-    assert len(paths) == 14
+    assert len(paths) == 19                                  # 14 + 5 rarity-off runs (Dec 2026)
     names = set()
     for p in paths:
         cfg = load_config(["--config", p])

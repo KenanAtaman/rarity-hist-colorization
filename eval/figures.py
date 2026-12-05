@@ -89,21 +89,31 @@ def qualitative(cfg, runs, zhang: bool, n: int, out: str, ckpt: str = "last"):
 
 
 def prior_figure(prior_path: str, out: str):
+    """Smoothed prior and rarity weights. Bins never observed in the training split (p = 0,
+    mostly out-of-gamut ab pairs) are masked in grey: they receive the maximum weight, but no
+    ground-truth pixel ever falls there, so showing them in the brightest colour is misleading."""
     pr = np.load(prior_path)
-    p, w = pr["p_tilde"], pr["w_k"]
-    K = p.shape[0]
+    p_t, w = pr["p_tilde"], pr["w_k"]
+    seen = pr["p"] > 0 if "p" in pr.files else np.ones_like(p_t, dtype=bool)
+    K = p_t.shape[0]
     ext = [-110, 110, -110, 110]       # ab axes in Lab units; array index (a, b) -> a is rows
     fig, ax = plt.subplots(1, 2, figsize=(10, 4.4))
-    for a_, m, title in [(ax[0], np.log10(p + 1e-8), r"$\log_{10}\ \tilde p$ (smoothed ab prior, train split)"),
+    for a_, m, title in [(ax[0], np.log10(p_t + 1e-8), r"$\log_{10}\ \tilde p$ (smoothed ab prior, train split)"),
                          (ax[1], np.log10(w), r"$\log_{10}\ w_k$ (rarity weights)")]:
-        im = a_.imshow(m.T, origin="lower", extent=ext, cmap="viridis")
+        cmap = plt.get_cmap("viridis").copy(); cmap.set_bad("0.85")
+        im = a_.imshow(np.ma.masked_where(~seen, m).T, origin="lower", extent=ext, cmap=cmap)
         a_.set_xlabel("a"); a_.set_ylabel("b"); a_.set_title(title, fontsize=10)
         fig.colorbar(im, ax=a_, fraction=0.046)
     fig.tight_layout(); fig.savefig(out, dpi=200); plt.close(fig)
 
 
-def curves(cfg, runs, out: str):
-    keys = [("loss_G", "Generator loss"), ("l1", "L1 (train)"), ("hist", "L_hist (train)"), ("val_l1", "L1 (val)")]
+CURVE_KEYS = {"loss_G": "Generator loss", "l1": "L1 (train)", "hist": "L_hist (train)", "val_l1": "L1 (val)"}
+
+
+def curves(cfg, runs, out: str, panels=("loss_G", "l1", "hist", "val_l1")):
+    """Per-epoch curves; `panels` picks the log.csv columns (the report drops loss_G, whose
+    level mostly reflects which extra terms a run adds rather than how well it trains)."""
+    keys = [(k, CURVE_KEYS[k]) for k in panels]
     fig, axes = plt.subplots(1, len(keys), figsize=(4 * len(keys), 3.6))
     handles = {}
     # One fixed colour per run (by its position in --runs), so a run has the same colour in
@@ -130,6 +140,7 @@ if __name__ == "__main__":
     pre.add_argument("--zhang", action="store_true")
     pre.add_argument("--n", type=int, default=6)
     pre.add_argument("--ckpt", default="last")
+    pre.add_argument("--panels", nargs="*", default=list(CURVE_KEYS), choices=list(CURVE_KEYS))
     known, rest = pre.parse_known_args()
     cfg = load_config(rest)
     out_dir = os.path.join(cfg.results_dir, "figures"); os.makedirs(out_dir, exist_ok=True)
@@ -139,5 +150,5 @@ if __name__ == "__main__":
     elif known.kind == "prior":
         prior_figure(cfg.prior_path, out)
     else:
-        curves(cfg, _parse_runs(known.runs), out)
+        curves(cfg, _parse_runs(known.runs), out, known.panels)
     print("saved", out)

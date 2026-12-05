@@ -1,0 +1,9 @@
+# Final study (40 epochs, seed 0): Pix2Pix + multi-scale L_hist with rarity weighting OFF (w_k = 1).
+# Paired with ours_e40_s0: isolates the effect of the rarity weights in the adversarial setting.
+name: hist_rarityoff_e40_s0
+seed: 0
+epochs: 40
+lambda_h: 1.0
+rarity: false
+multiscale: true
+grid: 4
