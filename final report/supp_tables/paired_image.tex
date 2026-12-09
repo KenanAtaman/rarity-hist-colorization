@@ -1,0 +1,17 @@
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+ & \multicolumn{4}{c}{Colorfulness gap} & \multicolumn{4}{c}{Histogram intersection} \\
+\cmidrule(lr){2-5}\cmidrule(l){6-9}
+Comparison (A $-$ B) & diff. & A better (\%) & $p$ & max $p$/seed & diff. & A better (\%) & $p$ & max $p$/seed \\
+\midrule
+Ours $-$ Pix2Pix & $-$0.47 & 53.7 & $5{\times}10^{-12}$ & $3{\times}10^{-6}$ & +0.0056 & 55.5 & $<10^{-15}$ & $4{\times}10^{-4}$ \\
+Ours $-$ rarity off & $-$0.49 & 54.0 & $3{\times}10^{-11}$ & 0.002 & +0.0026 & 53.8 & $6{\times}10^{-6}$ & 0.995 \\
+Rarity off $-$ Pix2Pix & +0.02 & 50.3 & 0.395 & 0.218 & +0.0031 & 52.1 & $7{\times}10^{-4}$ & $1{\times}10^{-5}$ \\
+Ours $-$ B2 & $-$0.36 & 53.1 & $4{\times}10^{-7}$ & 0.030 & +0.0040 & 54.2 & $8{\times}10^{-9}$ & 0.721 \\
+Ours $-$ B3 & $-$0.47 & 53.4 & $5{\times}10^{-9}$ & 0.541 & +0.0070 & 56.2 & $<10^{-15}$ & $2{\times}10^{-7}$ \\
+\midrule
+$L_1$+$\mathcal{L}_{hist}$ $-$ $L_1$-only & $-$1.22 & 78.1 & $<10^{-15}$ & $<10^{-15}$ & +0.0176 & 80.9 & $<10^{-15}$ & $<10^{-15}$ \\
+$L_1$+$\mathcal{L}_{hist}$ $-$ rarity off & $-$0.20 & 54.9 & $<10^{-15}$ & $1{\times}10^{-6}$ & $-$0.0049 & 41.1 & $<10^{-15}$ & $2{\times}10^{-10}$ \\
+$L_1$+$\mathcal{L}_{hist}$ rarity off $-$ $L_1$-only & $-$1.03 & 76.8 & $<10^{-15}$ & $<10^{-15}$ & +0.0225 & 84.6 & $<10^{-15}$ & $<10^{-15}$ \\
+\bottomrule
+\end{tabular}

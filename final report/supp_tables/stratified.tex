@@ -1,0 +1,18 @@
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+ & \multicolumn{4}{c}{Predicted / GT pixel share} & \multicolumn{4}{c}{Recall} \\
+\cmidrule(lr){2-5}\cmidrule(l){6-9}
+Method & rarest 5\% & 5-20\% & 20-50\% & 50-100\% & rarest 5\% & 5-20\% & 20-50\% & 50-100\% \\
+\emph{GT pixel share} & .050 & .149 & .279 & .522 & & & & \\
+\midrule
+(B1) Pix2Pix & .867 & .947 & 1.021 & 1.016 & .143 & .258 & .339 & .650 \\
+(B2) unweighted hist. & .924 & .973 & 1.010 & 1.009 & .150 & .265 & .336 & .649 \\
+(B3) colorfulness & .934 & .999 & 1.030 & .991 & .152 & .269 & .342 & .637 \\
+Ours, rarity off & .884 & .960 & 1.020 & 1.012 & .141 & .260 & .338 & .646 \\
+Ours & .850 & .952 & 1.045 & 1.004 & .141 & .257 & .346 & .644 \\
+$L_1$-only & .001 & .214 & .539 & 1.567 & .001 & .100 & .205 & .917 \\
+$L_1$-only + $\mathcal{L}_{hist}$, rarity off & .005 & .241 & .570 & 1.543 & .002 & .109 & .217 & .909 \\
+$L_1$-only + $\mathcal{L}_{hist}$ & .030 & .241 & .551 & 1.551 & .010 & .108 & .210 & .911 \\
+(B4) Zhang et al. (annealed) & .481 & 1.356 & 1.344 & .764 & .141 & .385 & .459 & .538 \\
+\bottomrule
+\end{tabular}

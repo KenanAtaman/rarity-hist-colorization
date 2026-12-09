@@ -244,3 +244,13 @@ results/
 
 # The shared default rarity prior is committed (computed once on the TRAIN split).
 !artifacts/prior_K32_g0.5.npz
+
+# LaTeX build files of the report
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+final report/overleaf_upload.zip
