@@ -43,10 +43,11 @@ Findings:
   p > 0.8).
 - **Small, consistent color gain with the GAN.** Colorfulness gap −0.47 and histogram intersection
   +0.006 in every seed (paired t-test p = 0.003 / 0.02), better on 54–56% of the test images
-  (Wilcoxon p < 1e-11); also on Places365 (out of domain).
-- **The rarity weights are the active part.** The same loss with `w_k = 1` gives no gain over
-  Pix2Pix. Without the adversarial loss, unweighted matching costs FID, while the weights move mass
-  into the rarest colors (rare mass 0.005 → 0.030) and improve FID (Places365 −1.8, p = 0.002).
+  (Wilcoxon p < 1e-11). On Places365 (out of domain) only the colorfulness gap improves in every seed.
+- **What the rarity weights do.** With the GAN, the colorfulness-gap gain needs them (`w_k = 1` gives
+  none; weights on vs. off: −0.49 in every seed, p = 0.08), while about half of the small histogram
+  intersection gain is there without them. Without the adversarial loss, unweighted matching costs
+  FID, while the weights move mass into the rarest colors (rare mass 0.005 → 0.030) and improve FID (Places365 −1.8, p = 0.002).
 - **Pix2Pix is only mildly desaturated** at this scale (93% of the ground-truth colorfulness, every
   rarity group within 15% of the right share), which limits what a desaturation loss can add; with
   strong desaturation (L1-only) the loss improves every color metric in every seed.

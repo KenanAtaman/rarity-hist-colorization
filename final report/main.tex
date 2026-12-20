@@ -51,8 +51,8 @@ unweighted histogram loss, a DDColor-style colorfulness loss and the pretrained 
 every compared model with three seeds, and isolate the rarity weights with an otherwise identical unweighted
 loss. With the adversarial loss, the histogram loss keeps FID, LPIPS, PSNR and SSIM at the level of Pix2Pix
 and gives a small improvement in per-image color statistics that is consistent across all seeds
-(colorfulness gap $-0.47$, histogram intersection $+0.006$); the same loss without rarity weights gives no
-improvement. Without the adversarial loss, where regression produces strong desaturation, the loss improves
+(colorfulness gap $-0.47$, histogram intersection $+0.006$); without rarity weights, the colorfulness gap does
+not improve. Without the adversarial loss, where regression produces strong desaturation, the loss improves
 every color metric in every seed (rare-color recall from 0.001 to 0.010, colorfulness $+1.5$), and the rarity
 weights are what moves predicted mass into the rarest colors and avoids the FID cost of unweighted histogram
 matching. At this scale the adversarial loss already removes most of the desaturation; the rarity-weighted
@@ -103,7 +103,7 @@ Our contributions are:
         ablations, a training-length check at 80 epochs, an $L_1$-only setting in which desaturation is strong,
         and seed-level and image-level paired tests (Secs.~\ref{sec:setup}--\ref{sec:results}).
   \item An analysis of when and why the loss helps. With the adversarial term the gain is small but
-        consistent across seeds, comes at no quality cost, and disappears without the rarity weights; without
+        consistent across seeds and comes at no quality cost, and its colorfulness-gap part needs the rarity weights; without
         the adversarial term the loss improves every color metric. A rarity-stratified analysis relates this to
         how much desaturation the base model shows (Sec.~\ref{sec:discussion}).
 \end{itemize}
@@ -423,7 +423,7 @@ tests robustness to training randomness. For the per-image metrics HI and CG we 
 signed-rank test to the per-image differences of the seed-averaged models over the 5k test images.
 
 \emph{Image quality is unchanged.} FID is 13.08 for our model and 13.13 for Pix2Pix; the paired difference is
-$-0.05$ and changes sign between seeds. LPIPS, PSNR and SSIM agree to the third decimal; the small PSNR drop
+$-0.05$ and changes sign between seeds. LPIPS, PSNR and SSIM differ by less than 0.004; the small PSNR drop
 expected in our proposal does not occur.
 
 \emph{Color statistics improve slightly but consistently.} The colorfulness gap drops from 17.71 to 17.24
@@ -440,7 +440,7 @@ improves the colorfulness gap over Pix2Pix. Against B2, our model has a lower co
 ($-0.36$, $p=0.03$), but a lower rare mass ($-0.07$, $p=0.04$). Against B3, it has a higher HI in every seed
 ($+0.007$, $p=0.01$), but B3 has a slightly higher rare recall ($+0.011$, $p=0.045$). In short, our model is
 best on the two per-image color metrics, and the two baselines that push toward more color put somewhat more
-mass into rare bins. Zhang et~al.\ has the best pixel-level scores, the lowest colorfulness gap and a mean
+mass into rare bins. Zhang et~al.\ has better pixel-level scores than the GAN models, the lowest colorfulness gap and a mean
 colorfulness close to the ground truth, but a much higher FID, a lower HI and less than half of the expected
 rare mass; it was trained on different data and is not directly comparable.
 
@@ -484,12 +484,12 @@ most of it (87\%).
 The ``rarity off'' models use the same multi-scale loss with $w_k = 1$, so comparing them with our model
 isolates the weights (Table~\ref{tab:main}, Fig.~\ref{fig:stratified}).
 
-\emph{With the adversarial loss}, unweighted histogram matching has no effect: the rarity-off model and Pix2Pix
-have the same colorfulness gap (difference $+0.02$, $p=0.9$, also per image $p=0.4$) and the same FID, and on
+\emph{With the adversarial loss}, unweighted histogram matching does not change the colorfulness gap of Pix2Pix
+(difference $+0.02$, $p=0.9$; per image $p=0.4$) or its FID, and on
 Places365 its FID is 0.6 worse in every seed. With the weights, the colorfulness gap is 0.49 lower than with
 rarity off in every seed ($p=0.08$; per image $p<10^{-10}$), and FID is 0.18 lower in every seed (Places365:
-1.3 lower in every seed). The small but consistent gain of our model over Pix2Pix therefore comes from the
-rarity weights, not from histogram matching alone.
+1.3 lower in every seed). The colorfulness-gap gain over Pix2Pix thus comes from the weights. The HI gain
+does not: $+0.003$ of $+0.006$ is already there with rarity off, and the rest changes sign between seeds ($p=0.65$).
 
 \emph{Without the adversarial loss}, both versions of the loss improve the color metrics, but in different
 ways. Unweighted matching gives the largest HI gain ($+0.022$, weighted: $+0.018$) and a similar
@@ -635,7 +635,7 @@ PSNR, 0.066 of SSIM and 3.8 FID on Places365. $\lambda_h = 1$ is a compromise be
     $\sigma = 0.5$            & 12.91 & .420 & 17.66 & 39.0 & .151 & .88 \\
     $\sigma = 1.0$            & 12.95 & .421 & 17.25 & 40.6 & .142 & .87 \\
     $\gamma = 0.1$            & 13.29 & .416 & 17.29 & 41.0 & .148 & .91 \\
-    $\gamma = 0.9$            & 12.74 & .418 & 17.33 & 40.0 & .154 & .92 \\
+    $\gamma = 0.9$            & 12.74 & .418 & 17.33 & 39.9 & .154 & .92 \\
     $\lambda_h = 0.1$         & 13.01 & .411 & 17.83 & 41.8 & .165 & 1.00 \\
     $\lambda_h = 10$          & 13.14 & .437 & 15.76 & 39.0 & .123 & .66 \\
     \midrule
@@ -654,7 +654,7 @@ PSNR, 0.066 of SSIM and 3.8 FID on Places365. $\lambda_h = 1$ is a compromise be
 \label{sec:discussion}
 
 \textbf{When does the loss help?}
-The histogram loss moves the color statistics toward the ground truth in both settings and never hurts image
+The histogram loss moves the color statistics toward the ground truth in both settings at little or no cost in image
 quality, but how much it helps depends on how far the base model is from the ground-truth color distribution:
 a lot for the $L_1$-only model, which produces almost no rare color, and little for Pix2Pix, which is already
 close to calibration in every rarity group. In other words, on COCO at $256{\times}256$ the adversarial loss is itself an effective
@@ -674,16 +674,16 @@ the generator then becomes more conservative instead of more colorful; without i
 colorful but loses structural fidelity (Sec.~\ref{sec:ablation}).
 
 \textbf{Rarity weighting.}
-The rarity-off models show that the weights are the active part of the loss (Sec.~\ref{sec:rarity}). In the
-GAN setting, however, they do not raise the total amount of rare color (Fig.~\ref{fig:stratified}), and B2 and
+The weights drive the colorfulness-gap gain with the adversarial loss and the rare-color and FID gains without it
+(Sec.~\ref{sec:rarity}). In the GAN setting, however, they do not raise the total amount of rare color (Fig.~\ref{fig:stratified}), and B2 and
 B3 put slightly more mass into rare bins. Our interpretation is that,
 once the adversarial loss has made the overall color distribution roughly right, the weighted loss mainly
-corrects \emph{which images} receive vivid colors, which improves the per-image colorfulness gap and HI without
+corrects \emph{which images} receive vivid colors, which improves the per-image colorfulness gap without
 changing the dataset-level rare mass; it is not a direct way to add rare color to a nearly calibrated model.
 
 \textbf{Metrics close to the loss.}
 HI and the colorfulness gap are close to what $\Lhist$ optimizes, so gains on them are partly expected. The
-loss-independent metrics (FID, LPIPS, PSNR, SSIM) show that they come without a cost, and in the $L_1$-only
+loss-independent metrics (FID, LPIPS, PSNR, SSIM) show no cost with the adversarial loss, and in the $L_1$-only
 setting FID also improves (significantly on Places365). The gains are spread over most test images but are
 small per image; a user study would be
 needed to judge whether the color differences in the GAN setting are visible to people.
@@ -702,9 +702,9 @@ so small differences between them should not be over-interpreted. FID on Places3
 We proposed a rarity-weighted, multi-scale histogram loss that carries the class rebalancing of Zhang et~al.\
 from per-pixel classification into a distribution-level loss for a GAN colorizer. It is differentiable, fully
 vectorized, safe on empty bins, and adds no inference cost. It kept the image quality of Pix2Pix and gave a
-small improvement in per-image color statistics that was consistent across seeds, test images and domains; with
-strong desaturation ($L_1$-only) it improved every color metric. In both settings the rarity weights are what
-makes the loss useful. The benefit of a desaturation loss depends on how desaturated the base model is, which
+small improvement in per-image color statistics that was consistent across seeds (the colorfulness gap also on Places365); with
+strong desaturation ($L_1$-only) it improved every color metric. The rarity weights drive the colorfulness-gap gain with
+the adversarial loss and the rare-color gain without it. The benefit of a desaturation loss depends on how desaturated the base model is, which
 should be measured, e.g.\ with a rarity-stratified analysis, before such a loss is added.
 
 Future work includes (i) schedules for $\lambda_h$ and $\sigma$, (ii) per-instance histograms from detected
