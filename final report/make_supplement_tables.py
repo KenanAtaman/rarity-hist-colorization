@@ -7,7 +7,7 @@ Run from the repository root with the project venv, after paired_stats.py:
 
 Inputs:  results/drive/table.csv, results/drive/table_places.csv (eval.collect),
          final report/stats/{paired_seed,paired_image,stratified}.csv (paired_stats.py)
-Outputs: final report/supp_tables/*.tex, included by supplementary.tex
+Outputs: final report/supp_tables/*.tex, included by supplementary.tex (paired_main.tex: by main.tex)
 """
 from __future__ import annotations
 
@@ -191,6 +191,25 @@ def main():
         write(fname, "\n".join([rf"\begin{{tabular}}{{@{{}}l{'c' * len(metrics)}@{{}}}}", r"\toprule",
                                 "Comparison (A $-$ B) & " + " & ".join(h for _, h, _, _ in metrics) + r" \\",
                                 r"\midrule", *rows, r"\bottomrule", r"\end{tabular}", ""]))
+
+    # Compact version for the main report: one line per comparison, COCO and Places365 side by side.
+    picked = [("coco", "fid", 2), ("coco", "hist_intersection", 3), ("coco", "colorfulness_gap", 2),
+              ("places", "fid", 2), ("places", "colorfulness_gap", 2)]
+    rows = []
+    for (a, b), label in COMPARISON_NAMES.items():
+        if (a, b) == ("l1only_hist_e40", "l1only_e40"):
+            rows.append(r"\midrule")
+        cells = []
+        for split, m, dd in picked:
+            r = next(x for x in seed if x["A"] == a and x["B"] == b and x["split"] == split and x["metric"] == m)
+            mark = r"$^\dagger$" if r["same_sign"] == "True" else ""
+            cells.append(rf"{fmt(r['diff_mean'], dd, sign=True)}{mark} {{\scriptsize (${fmt_p(r['p_t'])}$)}}")
+        rows.append(label.replace(r"$L_1$+$\mathcal{L}_{hist}$ rarity off", "Rarity off").replace(r"\mathcal{L}_{hist}", r"\Lhist") + " & " + " & ".join(cells) + r" \\")
+    write("paired_main.tex", "\n".join([r"\begin{tabular}{@{}lccccc@{}}", r"\toprule",
+                                        r" & \multicolumn{3}{c}{COCO} & \multicolumn{2}{c}{Places365} \\",
+                                        r"\cmidrule(lr){2-4}\cmidrule(l){5-6}",
+                                        r"A $-$ B & FID$\downarrow$ & HI$\uparrow$ & CG$\downarrow$ & FID$\downarrow$ & CG$\downarrow$ \\",
+                                        r"\midrule", *rows, r"\bottomrule", r"\end{tabular}", ""]))
 
     # Image-level Wilcoxon tests.
     img = read(os.path.join(STATS, "paired_image.csv"))
