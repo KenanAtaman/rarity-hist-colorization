@@ -1,4 +1,7 @@
-"""LaTeX tables of the supplementary material, generated from the result CSVs (no numbers typed by hand).
+"""LaTeX tables generated from the result CSVs (no numbers typed by hand).
+
+paired_main.tex is Table III of the report (inlined into main.tex); the other tables list every run and
+every paired test for checking the numbers of the report.
 
 Run from the repository root with the project venv, after paired_stats.py:
 
@@ -7,7 +10,7 @@ Run from the repository root with the project venv, after paired_stats.py:
 
 Inputs:  results/drive/table.csv, results/drive/table_places.csv (eval.collect),
          final report/stats/{paired_seed,paired_image,stratified}.csv (paired_stats.py)
-Outputs: final report/supp_tables/*.tex, included by supplementary.tex (paired_main.tex: by main.tex)
+Outputs: final report/supp_tables/*.tex
 """
 from __future__ import annotations
 

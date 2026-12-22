@@ -16,9 +16,7 @@ do not change.
 kernels, one batched matrix product for all patches). `w_k` are rarity weights computed once on the
 training split: `w_k ∝ ((1 - gamma) p_tilde_k + gamma / K^2)^-1`.
 
-**Report:** [`final report/main.pdf`](final%20report/main.pdf) (8 pages) and
-[`final report/supplementary.pdf`](final%20report/supplementary.pdf) (every run per seed, the
-preliminary 20-epoch study, all paired tests, rarity-stratified numbers, extra figures).
+**Report:** [`final report/main.pdf`](final%20report/main.pdf) (8 pages).
 
 ## Main results
 
@@ -69,7 +67,7 @@ Findings:
 | `notebooks/` | `run_experiment.ipynb` (Colab runner) and the generated single-tab `colab_run_all.ipynb` |
 | `tests/` | Unit tests: histogram normalization and gradients (finite, non-zero, no NaN on empty bins), batched vs. reference loop, color conversion, prior, metrics, resume, queue, smoke test |
 | `artifacts/prior_K32_g0.5.npz` | The default training-split prior and rarity weights |
-| `final report/` | LaTeX sources and PDFs of the report and supplement, figure / statistics / table scripts |
+| `final report/` | LaTeX source and PDF of the report, figure / statistics / table scripts |
 
 ## Setup and tests
 
@@ -114,9 +112,9 @@ With the evaluated runs in `results/drive/` (`metrics*.json`, `log.csv`, `ab_sta
 
     .venv/bin/python "final report/paired_stats.py"            # seed-level t-tests, per-image Wilcoxon, stratified stats
     .venv/bin/python "final report/zhang_qualitative.py" --coco_root data/coco   # Zhang column of the qualitative figure
-    .venv/bin/python "final report/make_figures.py"            # figures of the report and the supplement
-    .venv/bin/python "final report/make_supplement_tables.py"  # LaTeX tables of the supplement
-    cd "final report" && latexmk -pdf main.tex supplementary.tex
+    .venv/bin/python "final report/make_figures.py"            # figures of the report (and a few extra ones)
+    .venv/bin/python "final report/make_supplement_tables.py"  # LaTeX tables from the result CSVs (Table III of the report)
+    cd "final report" && latexmk -pdf main.tex
 
 ## Notes
 

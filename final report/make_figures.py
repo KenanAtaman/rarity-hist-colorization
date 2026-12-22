@@ -23,6 +23,7 @@ import sys
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.lines
 import matplotlib.ticker
 import numpy as np
 import torch
@@ -188,7 +189,12 @@ def seeds():
         ax.set_xlim(-0.4, 1.4); ax.set_title(t); ax.grid(axis="y", alpha=0.25, lw=0.5)
         ax.tick_params(axis="y", labelsize=6)
         ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(4))
-    fig.tight_layout(pad=0.2, w_pad=0.5)
+    # legend for the marker shapes (one shape per seed), in neutral gray
+    handles = [matplotlib.lines.Line2D([], [], color="0.3", marker=mk, ls="none", ms=3.5, label=f"seed {s}")
+               for s, mk in zip(range(3), ["o", "s", "^"])]
+    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, fontsize=6,
+               bbox_to_anchor=(0.5, -0.02), handletextpad=0.2, columnspacing=1.2)
+    fig.tight_layout(rect=(0, 0.1, 1, 1), pad=0.2, w_pad=0.5)
     fig.savefig(os.path.join(OUT, "seeds.pdf"), bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
 
