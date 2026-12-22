@@ -1,0 +1,14 @@
+{
+  "psnr": 22.149326721191407,
+  "ssim": 0.8974921798706055,
+  "lpips": 0.20257585549354554,
+  "hist_intersection": 0.4166283264160156,
+  "colorfulness_gap": 17.40966897583008,
+  "colorfulness_pred": 37.17583236694336,
+  "colorfulness_gt": 38.122869140625,
+  "fid": 51.587646484375,
+  "rare_bin_recall": 0.07186288318799754,
+  "rare_mass_ratio": 0.6393009813903352,
+  "n_rare_bins": 423,
+  "n_images": 1000
+}

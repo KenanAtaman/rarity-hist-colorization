@@ -1,0 +1,14 @@
+{
+  "psnr": NaN,
+  "ssim": NaN,
+  "lpips": NaN,
+  "hist_intersection": 0.0,
+  "colorfulness_gap": NaN,
+  "colorfulness_pred": NaN,
+  "colorfulness_gt": 38.122869140625,
+  "fid": 631.6802368164062,
+  "rare_bin_recall": 0.0,
+  "rare_mass_ratio": 0.0,
+  "n_rare_bins": 423,
+  "n_images": 1000
+}
