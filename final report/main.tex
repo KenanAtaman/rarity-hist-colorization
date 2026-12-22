@@ -44,8 +44,7 @@ colors, because the loss favors a safe average color whenever several colors are
 loss-level remedy for the Pix2Pix colorization baseline (U-Net generator and $70{\times}70$ PatchGAN) in
 CIELAB space. We add a differentiable histogram loss that compares soft $ab$ histograms of the prediction
 and the ground truth with a squared Hellinger distance, weights every bin by the rarity of its color in the
-training set, and is applied both to the whole image and to a $4{\times}4$ grid of patches. The loss does
-not change the architecture or the inference cost. We train on 24k MS-COCO images and evaluate on the 5k
+training set, and is applied both to the whole image and to a $4{\times}4$ grid of patches. We train on 24k MS-COCO images and evaluate on the 5k
 COCO validation images and on Places365 as out-of-domain data. We compare against vanilla Pix2Pix, an
 unweighted histogram loss, a DDColor-style colorfulness loss and the pretrained model of Zhang et al., train
 every compared model with three seeds, and isolate the rarity weights with an otherwise identical unweighted
@@ -56,7 +55,7 @@ not improve. Without the adversarial loss, where regression produces strong desa
 every color metric in every seed (rare-color recall from 0.001 to 0.010, colorfulness $+1.5$), and the rarity
 weights are what moves predicted mass into the rarest colors and avoids the FID cost of unweighted histogram
 matching. At this scale the adversarial loss already removes most of the desaturation; the rarity-weighted
-histogram loss is a low-cost addition whose benefit grows with the desaturation of the base model.
+histogram loss changes neither the architecture nor the inference cost, and its benefit grows with the desaturation of the base model.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -136,8 +135,7 @@ problem as classification over 313 quantized $ab$ bins with class rebalancing an
 guidance~\cite{zhang2017realtime}. Several works model the multimodality explicitly, for example with a
 VAE and a mixture density network~\cite{deshpande2017diverse}, with autoregressive models such as a
 PixelCNN-based colorizer~\cite{royer2017probabilistic} and the Colorization
-Transformer~\cite{kumar2021coltran}, or with diffusion models such as Palette~\cite{saharia2022palette}.
-Surveys of the field are given in~\cite{anwar2020survey}.
+Transformer~\cite{kumar2021coltran}, or with diffusion models such as Palette~\cite{saharia2022palette}; see~\cite{anwar2020survey} for a survey.
 
 \textbf{Adversarial colorization.}
 Pix2Pix~\cite{isola2017pix2pix} showed that a conditional GAN~\cite{goodfellow2014gan,mirza2014cgan} with
@@ -248,9 +246,8 @@ $K{\times}K$ joint histogram of $N$ pixels is a single matrix product:
   h = \tfrac{1}{N}\,(A^{a})^{\top}A^{b}.
   \label{eq:hist}
 \end{equation}
-Our proposal normalized the histogram after binning; normalizing each row of $A^a$ and $A^b$ instead
-(Eq.~\ref{eq:assign}) gives the same property, $\sum_{ij} h_{ij} = 1$, and also keeps the full mass of
-pixels near the border of the range. We use $K=32$ and express $\sigma$ in bin widths (default
+Normalizing each row of $A^a$ and $A^b$ (Eq.~\ref{eq:assign}) gives $\sum_{ij} h_{ij} = 1$ and, unlike normalizing
+after binning as in our proposal, keeps the full mass of pixels near the border of the range. We use $K=32$ and express $\sigma$ in bin widths (default
 $\sigma = 0.75$ bins, about 5 $ab$ units).
 
 For local histograms, the image is cut into a $g{\times}g$ grid of equal patches ($P = g^2$). We reshape the
@@ -304,13 +301,15 @@ Fig.~\ref{fig:overview} summarizes the objective. Setting $w_k = 1$ turns off ra
 global-only loss. We study both in Secs.~\ref{sec:rarity} and~\ref{sec:ablation}.
 
 \subsection{Implementation and Tests}
-The code is written in PyTorch, including a differentiable Lab-to-RGB conversion for the colorfulness
+The code is written in PyTorch. We reimplemented Pix2Pix following the official repository (our proposal planned to
+modify it), so that all losses share one training loop, and added a differentiable Lab-to-RGB conversion for the colorfulness
 baseline; all ablation switches are fields of one configuration file. Before training, we wrote unit tests for
 the loss: every histogram sums to one; the global histogram equals the mean of the patch histograms; the batched
 result equals a slow per-patch reference loop; the distance is zero for identical inputs and symmetric; and
 gradients are finite, non-zero and free of NaN values even when most bins are empty. Further tests check the
 color conversion against scikit-image, the rarity weights, and resuming after an interruption. The prior script
-refuses any image list other than the training split.
+refuses any image list other than the training split. Code, configurations, tests and the scripts for all tables
+and figures: \url{https://github.com/KenanAtaman/rarity-hist-colorization}.
 
 % =====================================================================
 \section{Experimental Setup}
@@ -429,17 +428,15 @@ $-0.05$ and changes sign between seeds. LPIPS, PSNR and SSIM differ by less than
 expected in our proposal does not occur.
 
 \emph{Color statistics improve slightly but consistently.} The colorfulness gap drops from 17.71 to 17.24
-and histogram intersection rises from 0.416 to 0.421. Both changes have the same sign in all three seeds
+(2.7\%) and histogram intersection rises from 0.416 to 0.421. Both changes have the same sign in all three seeds
 ($p=0.003$ and $p=0.02$), so they are unlikely to be seed noise. They are also not driven by a few images: our model has the
 smaller colorfulness gap on 54\% of the test images and the higher HI on 56\% (Wilcoxon $p < 10^{-11}$ and
-$p < 10^{-15}$; each seed on its own gives $p < 10^{-3}$). For FID, LPIPS, PSNR and SSIM the seed-level test gives $p>0.8$. The mean colorfulness, rare
+$p < 10^{-15}$; each seed on its own gives $p < 10^{-3}$). For FID, LPIPS, PSNR and SSIM the seed-level test gives $p \geq 0.79$. The mean colorfulness, rare
 recall and rare mass vary more between seeds than between the two methods.
 
 \emph{Baselines.} B2 and B3 lie within the seed range of Pix2Pix on FID, LPIPS, PSNR and SSIM, and neither
 improves the colorfulness gap over Pix2Pix. In every seed, our model has a lower colorfulness gap than both and
-a higher HI than B3 (Table~\ref{tab:paired}), but also a lower rare mass than both. In short, our model is
-best on the two per-image color metrics, and the two baselines that push toward more color put somewhat more
-mass into rare bins. Zhang et~al.\ has better pixel-level scores than the GAN models, the lowest colorfulness gap and a mean
+a higher HI than B3 (Table~\ref{tab:paired}), but also a lower rare mass than both of these baselines, which push toward more color. Zhang et~al.\ has better pixel-level scores than the GAN models, the lowest colorfulness gap and a mean
 colorfulness close to the ground truth, but a much higher FID, a lower HI and less than half of the expected
 rare mass; it was trained on different data and is not directly comparable.
 
@@ -528,8 +525,9 @@ weights make the missing rare colors visible to the loss.
 
 \subsection{Out-of-Domain Evaluation}
 Table~\ref{tab:places} reports the same models on 1k Places365 images, which are scene-centric rather than
-object-centric like COCO. All trained models lose quality under the domain shift (FID around 50 instead of 13). The ranking from COCO is kept: our model has the lowest colorfulness
-gap of all GAN models, lower than each of them in every seed (Table~\ref{tab:paired}), with the same LPIPS, PSNR and SSIM as Pix2Pix. Its FID is 0.7 lower than that of Pix2Pix
+object-centric like COCO. All trained models lose quality under the domain shift (FID around 50 instead of 13). As on COCO, our model has the lowest colorfulness
+gap of all GAN models, lower than each of them in every seed (Table~\ref{tab:paired}), with the same LPIPS, PSNR and SSIM as Pix2Pix,
+and, also as on COCO, the lowest rare mass of the GAN models (0.634). Among the GAN models the FID ranking changes: B3 has the lowest FID here (49.6), B2 on COCO. Our FID is 0.7 lower than that of Pix2Pix
 on average, which is within the seed spread, and 1.1 lower than that of B2 in every seed. Zhang
 et~al., trained on the larger and more varied ImageNet, generalizes better on this set (FID 37.8).
 
@@ -571,7 +569,7 @@ green bins, contributes to this.
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.93\textwidth]{figures/qualitative.jpg}
+  \includegraphics[width=0.89\textwidth]{figures/qualitative.jpg}
   \caption{Qualitative comparison on COCO test images (40 epochs, seed 0). Columns: grayscale input, Pix2Pix
   (B1), unweighted histogram loss (B2), colorfulness loss (B3), ours, $L_1$-only, $L_1$-only with $\Lhist$,
   Zhang et~al.\ (B4, annealed mean) and the ground truth. Row 3 shows that all models prefer a blue sky over the gray one in
@@ -586,12 +584,12 @@ slightly lower in the second half), so $\Lhist$ does not compete with the recons
 $\Lhist$ itself decreases slowly (from 0.97 to 0.89 with the adversarial loss, from 0.88 to 0.74 without),
 which we discuss in Sec.~\ref{sec:discussion}.
 
-At inference time our model is a standard Pix2Pix generator. During training, on the A100, one epoch took 63\,s for Pix2Pix and 84\,s with $\Lhist$ (44\,s and 57\,s for
+At inference time our model is a standard Pix2Pix generator. During training, on the A100, one epoch took 63\,s for Pix2Pix and 84\,s with $\Lhist$ ($+33\%$; 44\,s and 57\,s for
 the $L_1$-only pair); the target histograms could be cached to reduce this overhead.
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.85\columnwidth]{figures/curves.pdf}
+  \includegraphics[width=0.78\columnwidth]{figures/curves.pdf}
   \caption{Training curves (seed 0, 40 epochs): training $L_1$ and training $\Lhist$ (only for runs that use a
   histogram loss; B2 uses the unweighted global version, which has a smaller scale).}
   \label{fig:curves}
@@ -603,10 +601,8 @@ To check whether 40 epochs are enough, we trained Pix2Pix and our model for 80 e
 improves for both (Pix2Pix $12.81 \rightarrow 12.14$, ours $13.04 \rightarrow 12.09$), so the models are not
 fully converged at 40 epochs. On COCO the ranking does not change: FID stays tied and our model keeps the lower
 colorfulness gap (17.00 vs.\ 17.55). On Places365 the 80-epoch FID favors Pix2Pix (48.9 vs.\ 50.2 for ours, one seed),
-with similar colorfulness gaps (16.95 vs.\ 16.84). Longer training slightly lowers the mean colorfulness of both models
-(Pix2Pix $40.0 \rightarrow 37.6$, ours $40.2 \rightarrow 38.8$) and their rare mass ($\approx 0.78$), which
-suggests that the $L_1$ term pulls toward desaturated colors more as training continues. Our model keeps
-more of its colorfulness in this single-seed check. In a preliminary 20-epoch study (seed 0) of all
+with similar colorfulness gaps (16.95 vs.\ 16.84). Longer training lowers the mean colorfulness (Pix2Pix $40.0 \rightarrow 37.6$, ours $40.2 \rightarrow 38.8$)
+and rare mass ($\approx 0.78$) of both models, so the $L_1$ term seems to pull toward desaturated colors more over time. In a preliminary 20-epoch study (seed 0) of all
 methods and ablations, FID was higher (14.4--15.3) and, as in Table~\ref{tab:ablation}, only $\lambda_h = 10$ had a clear
 effect (HI 0.444 vs.\ 0.412 and colorfulness gap 15.8 vs.\ 17.6 for the default).
 
@@ -634,7 +630,10 @@ generator more conservative, so it removes colors that are not in the target but
 is not sure about. $\lambda_h = 0.1$ gives the most colorful output (41.8) and the highest rare recall, but no
 gain in the colorfulness gap. Without the adversarial loss, $\lambda_h = 10$ improves every color metric much
 more than $\lambda_h = 1$ (colorfulness $26.9$ vs.\ $21.0$, rare mass 0.15 vs.\ 0.03), but costs 0.66\,dB of
-PSNR, 0.065 of SSIM and 3.8 FID on Places365. $\lambda_h = 1$ is a compromise.
+PSNR, 0.065 of SSIM and 3.8 FID on Places365. We keep $\lambda_h = 1$ as the default: with the adversarial loss,
+$\lambda_h = 10$ is better on CG, HI, PSNR and Places365 FID, but this is a single seed, it gives up a quarter of
+the rare mass (0.66 vs.\ 0.91), and without the adversarial loss it costs structural fidelity. Testing
+$\lambda_h = 10$ with several seeds is the most direct next step.
 
 \begin{table}[t]
   \centering
@@ -682,11 +681,11 @@ PSNR, 0.065 of SSIM and 3.8 FID on Places365. $\lambda_h = 1$ is a compromise.
 \label{sec:discussion}
 
 \textbf{When does the loss help?}
-The histogram loss moves the color statistics toward the ground truth in both settings at little or no cost in image
-quality, but how much it helps depends on how far the base model is from the ground-truth color distribution:
-a lot for the $L_1$-only model, which produces almost no rare color, and little for Pix2Pix, which is already
-close to calibration in every rarity group. In other words, on COCO at $256{\times}256$ the adversarial loss is itself an effective
-remedy against desaturation, and $\Lhist$ adds a smaller, complementary correction. We expect the loss to be
+The loss moves the color statistics toward the ground truth in both settings at little or no quality cost, but
+how much depends on how far the base model is from the ground-truth color distribution: a lot for the
+$L_1$-only model, which produces almost no rare color, and little for Pix2Pix, which is already close to
+calibration in every rarity group. At our scale the adversarial loss is itself an effective remedy against
+desaturation, and $\Lhist$ adds a smaller, complementary correction. We expect the loss to be
 more useful for models with a stronger regression component, e.g.\ a larger $\lambda_1$ or no adversarial loss.
 
 \textbf{Why is the effect small?}
@@ -703,21 +702,21 @@ colorful but loses structural fidelity (Sec.~\ref{sec:ablation}).
 \textbf{Rarity weighting.}
 In the GAN setting the weights improve the colorfulness gap (Sec.~\ref{sec:rarity}) but do not raise the total amount
 of rare color (Fig.~\ref{fig:stratified}). We think that,
-once the adversarial loss has made the overall color distribution roughly right, the weighted loss mainly
-corrects \emph{which images} receive vivid colors, which improves the per-image colorfulness gap without
-changing the dataset-level rare mass; it is not a direct way to add rare color to a nearly calibrated model.
+once the adversarial loss has made the color distribution roughly right, the weighted loss mainly corrects
+\emph{which images} receive vivid colors; it is not a direct way to add rare color to a nearly calibrated model.
 
 \textbf{Metrics close to the loss.}
-HI and the colorfulness gap are close to what $\Lhist$ optimizes, so gains on them are partly expected. The
-loss-independent metrics (FID, LPIPS, PSNR, SSIM) show no cost with the adversarial loss, and in the $L_1$-only
-setting FID also improves (significantly on Places365). The gains are small per image; a user study would be
-needed to judge whether they are visible to people in the GAN setting.
+HI and the colorfulness gap are close to what $\Lhist$ optimizes, so gains on them are partly expected. FID,
+LPIPS, PSNR and SSIM show no cost with the adversarial loss, and FID improves in the $L_1$-only setting. In the
+GAN setting the gains are not clearly visible (Fig.~\ref{fig:qualitative}); a user study would be needed.
 
 \textbf{Limitations.}
 Our compute budget (one Colab GPU session) limited the study to $256{\times}256$ images, 24k training images
 and 40 epochs; the 80-epoch check (one seed) shows that the models are not fully converged. All compared models
 use three seeds, but three seeds give little statistical power: several consistent differences (same sign in
-every seed) reach only $p \approx 0.05$--$0.15$. The GAN ablations use one seed and the $L_1$-only ablations two,
+every seed) reach only $p \approx 0.05$--$0.15$. We do not correct for multiple comparisons; with a Bonferroni
+correction over the nine metrics of the main comparison, the colorfulness-gap gain stays significant
+($p = 0.003 < 0.05/9$), but the HI gain does not ($p = 0.02$). The GAN ablations use one seed and the $L_1$-only ablations two,
 so small differences between them should not be over-interpreted. FID on Places365 uses only 1k images.
 
 % =====================================================================
@@ -727,19 +726,14 @@ so small differences between them should not be over-interpreted. FID on Places3
 We proposed a rarity-weighted, multi-scale histogram loss that carries the class rebalancing of Zhang et~al.\
 from per-pixel classification into a distribution-level loss for a GAN colorizer. It is differentiable, fully
 vectorized, safe on empty bins, and adds no inference cost. It kept the image quality of Pix2Pix and gave a
-small improvement in per-image color statistics that was consistent across seeds (the colorfulness gap also on Places365); with
-strong desaturation ($L_1$-only) it improved every color metric. The rarity weights drive the colorfulness-gap gain with
-the adversarial loss and the rare-color gain without it. The benefit of a desaturation loss depends on how desaturated the base model is, which
+small, seed-consistent improvement in per-image color statistics; with strong desaturation ($L_1$-only) it improved
+every color metric. The rarity weights drive the colorfulness-gap gain with the adversarial loss and the rare-color gain without it. The benefit of a desaturation loss depends on how desaturated the base model is, which
 should be measured, e.g.\ with a rarity-stratified analysis, before such a loss is added.
 
-Future work includes (i) schedules for $\lambda_h$ and $\sigma$, (ii) per-instance histograms from detected
+Future work includes (i) a larger $\lambda_h$ with several seeds and schedules for $\lambda_h$ and $\sigma$, (ii) per-instance histograms from detected
 objects, as in InstColorization~\cite{su2020instance}, so that the target color distribution is tied
 to objects rather than to fixed patches, (iii) applying the loss to models with a stronger regression component
 and at higher resolution, and (iv) a user study on perceived colorfulness and realism.
-
-\section*{Code}
-Code, configurations, unit tests and scripts for all tables and figures:\\
-\url{https://github.com/KenanAtaman/rarity-hist-colorization}.
 
 % =====================================================================
 \bibliographystyle{IEEEtran}

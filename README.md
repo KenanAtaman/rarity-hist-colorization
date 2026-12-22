@@ -38,7 +38,7 @@ rarest 5% of training colors. "Rarity off" = our loss with `w_k = 1`.
 
 Findings:
 - **No quality cost.** FID, LPIPS, PSNR and SSIM of our model equal those of Pix2Pix (seed-paired
-  p > 0.8).
+  p ≥ 0.79).
 - **Small, consistent color gain with the GAN.** Colorfulness gap −0.47 and histogram intersection
   +0.006 in every seed (paired t-test p = 0.003 / 0.02), better on 54–56% of the test images
   (Wilcoxon p < 1e-11). On Places365 (out of domain) only the colorfulness gap improves in every seed.
@@ -108,7 +108,10 @@ runs from `last.pt`.
 
 ### Report figures, statistics and tables
 
-With the evaluated runs in `results/drive/` (`metrics*.json`, `log.csv`, `ab_stats.npz` of every run):
+The evaluated runs are in `results/drive/` (`metrics*.json`, `log.csv`, `config.yaml` and `ab_stats.npz`
+of every run, plus the `table*.csv` summaries). Checkpoints and samples are not included, so the image grid
+used by the teaser and qualitative figures (`results/drive/figures/qualitative.png`) must be regenerated
+with `python -m eval.figures qualitative` from checkpoints. From the included files:
 
     .venv/bin/python "final report/paired_stats.py"            # seed-level t-tests, per-image Wilcoxon, stratified stats
     .venv/bin/python "final report/zhang_qualitative.py" --coco_root data/coco   # Zhang column of the qualitative figure
