@@ -104,49 +104,9 @@ def teaser():
     plt.close(fig)
 
 
-def prior():
-    pr = np.load(PRIOR)
-    seen = pr["p"] > 0
-    fig, ax = plt.subplots(1, 2, figsize=(3.5, 1.75))
-    cmap = plt.get_cmap("viridis").copy(); cmap.set_bad("0.85")
-    for a, m, t in [(ax[0], np.log10(pr["p_tilde"] + 1e-8), r"$\log_{10}\tilde p$"),
-                    (ax[1], np.log10(pr["w_k"]), r"$\log_{10} w_k$")]:
-        im = a.imshow(np.ma.masked_where(~seen, m).T, origin="lower", extent=EXT, cmap=cmap)
-        a.set_title(t); a.set_xlabel("$a$", labelpad=1)
-        a.set_xticks([-100, 0, 100]); a.set_yticks([-100, 0, 100])
-        cb = fig.colorbar(im, ax=a, fraction=0.046, pad=0.03); cb.ax.tick_params(labelsize=6)
-    ax[0].set_ylabel("$b$", labelpad=0)
-    fig.tight_layout(pad=0.2, w_pad=0.6)
-    fig.savefig(os.path.join(OUT, "prior.pdf"), bbox_inches="tight", pad_inches=0.02)
-    plt.close(fig)
-
-
 CURVE_RUNS = [("vanilla_e40_s0", "Pix2Pix"), ("hist_global_unweighted_e40_s0", "Unweighted hist."),
               ("ddcolor_colorfulness_e40_s0", "Colorfulness"), ("ours_e40_s0", "Ours"),
               ("l1only_e40_s0", "L1-only"), ("l1only_hist_e40_s0", "L1-only + $L_{hist}$")]
-
-
-def curves_full():
-    """Supplementary: training L1, training L_hist and validation L1 of the six seed-0 runs."""
-    keys = [("l1", "$L_{L1}$ (train)"), ("hist", "$L_{hist}$ (train)"), ("val_l1", "$L_{L1}$ (validation)")]
-    fig, axes = plt.subplots(1, 3, figsize=(7.0, 1.9))
-    handles = {}
-    for name, label in CURVE_RUNS:
-        with open(os.path.join(RES, name, "log.csv")) as f:
-            rows = list(csv.DictReader(f))
-        ep = [int(r["epoch"]) + 1 for r in rows]
-        for ax, (k, _) in zip(axes, keys):
-            v = [float(r[k]) for r in rows]
-            if any(x != 0 for x in v):
-                (ln,) = ax.plot(ep, v, color=COLORS[label], lw=1.2, label=label)
-                handles[label] = ln
-    for ax, (_, t) in zip(axes, keys):
-        ax.set_title(t); ax.set_xlabel("epoch", labelpad=1); ax.grid(alpha=0.25, lw=0.5)
-    fig.legend(handles.values(), handles.keys(), loc="lower center", ncol=6, frameon=False,
-               bbox_to_anchor=(0.5, -0.04))
-    fig.tight_layout(rect=(0, 0.1, 1, 1), pad=0.3, w_pad=0.8)
-    fig.savefig(os.path.join(OUT, "curves_full.pdf"), bbox_inches="tight", pad_inches=0.02)
-    plt.close(fig)
 
 
 def curves():
@@ -170,32 +130,6 @@ def curves():
                bbox_to_anchor=(0.5, -0.02), fontsize=6, columnspacing=1.0)
     fig.tight_layout(rect=(0, 0.2, 1, 1), pad=0.3, w_pad=0.8)
     fig.savefig(os.path.join(OUT, "curves.pdf"), bbox_inches="tight", pad_inches=0.02)
-    plt.close(fig)
-
-
-def seeds():
-    """Paired per-seed comparison of Pix2Pix and Ours (COCO-5k, 40 epochs)."""
-    T = table()
-    metrics = [("fid", "FID $\\downarrow$"), ("colorfulness_gap", "Colorf. gap $\\downarrow$"),
-               ("hist_intersection", "Hist. int. $\\uparrow$")]
-    fig, axes = plt.subplots(1, 3, figsize=(3.5, 1.55))
-    for ax, (m, t) in zip(axes, metrics):
-        for s, mk in zip(range(3), ["o", "s", "^"]):
-            a, b = T[f"vanilla_e40_s{s}"][m], T[f"ours_e40_s{s}"][m]
-            ax.plot([0, 1], [a, b], color="0.6", lw=0.8, zorder=1)
-            ax.scatter([0], [a], color=COLORS["Pix2Pix"], marker=mk, s=14, zorder=2)
-            ax.scatter([1], [b], color=COLORS["Ours"], marker=mk, s=14, zorder=2)
-        ax.set_xticks([0, 1]); ax.set_xticklabels(["Pix2Pix", "Ours"])
-        ax.set_xlim(-0.4, 1.4); ax.set_title(t); ax.grid(axis="y", alpha=0.25, lw=0.5)
-        ax.tick_params(axis="y", labelsize=6)
-        ax.yaxis.set_major_locator(matplotlib.ticker.MaxNLocator(4))
-    # legend for the marker shapes (one shape per seed), in neutral gray
-    handles = [matplotlib.lines.Line2D([], [], color="0.3", marker=mk, ls="none", ms=3.5, label=f"seed {s}")
-               for s, mk in zip(range(3), ["o", "s", "^"])]
-    fig.legend(handles=handles, loc="lower center", ncol=3, frameon=False, fontsize=6,
-               bbox_to_anchor=(0.5, -0.02), handletextpad=0.2, columnspacing=1.2)
-    fig.tight_layout(rect=(0, 0.1, 1, 1), pad=0.2, w_pad=0.5)
-    fig.savefig(os.path.join(OUT, "seeds.pdf"), bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
 
 
@@ -265,24 +199,7 @@ def qualitative():
     plt.close(fig)
 
 
-def zhang_decoding():
-    """Supplementary: Zhang et al. with the released mean decoding and the paper's annealed mean."""
-    z = np.load(ZHANG_CELLS)
-    rows = [("mean", "Zhang et al.\nmean"), ("annealed", "Zhang et al.\nannealed mean"), ("gt", "Ground\ntruth")]
-    fig, ax = plt.subplots(len(rows), 6, figsize=(7.0, 3.75), gridspec_kw={"hspace": 0.03, "wspace": 0.03})
-    for i, (key, label) in enumerate(rows):
-        for j in range(6):
-            ax[i, j].imshow(z[key][j]); ax[i, j].set_xticks([]); ax[i, j].set_yticks([])
-            for sp in ax[i, j].spines.values():
-                sp.set_visible(False)
-        ax[i, 0].set_ylabel(label, fontsize=7)
-    fig.savefig(os.path.join(OUT, "zhang_decoding.jpg"), dpi=400, bbox_inches="tight", pad_inches=0.02,
-                pil_kwargs={"quality": 92, "subsampling": 0})
-    plt.close(fig)
-
-
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for fn in (teaser, curves, stratified_fig, qualitative,      # main report
-               prior, seeds, curves_full, zhang_decoding):                       # supplementary material
+    for fn in (teaser, curves, stratified_fig, qualitative):
         fn(); print("done", fn.__name__)

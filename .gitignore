@@ -232,16 +232,6 @@ results/
 *.npz
 .DS_Store
 
-# Project data & weights
-/data/
-checkpoints/
-results/
-*.pt
-*.pth
-*.npy
-*.npz
-.DS_Store
-
 # The shared default rarity prior is committed (computed once on the TRAIN split).
 !artifacts/prior_K32_g0.5.npz
 

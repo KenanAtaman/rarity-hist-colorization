@@ -1,0 +1,7 @@
+A,B,seed,cg,cg_matched,sd_pred
+ours_e40,vanilla_e40,0,-0.495574,-0.297284,-0.472532
+ours_e40,vanilla_e40,1,-0.489608,-0.163017,-1.1298
+ours_e40,vanilla_e40,2,-0.417099,-0.243879,-0.087359
+ours_e40,hist_rarityoff_e40,0,-0.327343,-0.0919403,-0.468686
+ours_e40,hist_rarityoff_e40,1,-0.788377,-0.489179,-1.39468
+ours_e40,hist_rarityoff_e40,2,-0.348551,-0.254131,-0.0568392

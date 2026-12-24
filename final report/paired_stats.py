@@ -21,7 +21,7 @@ cumulative training mass (rarest 5 %, 5-20 %, 20-50 %, 50-100 %, eval.ab_stats.r
 reports, per group, predicted pixel share / ground-truth pixel share and recall.
 
 Outputs (printed and written to final report/stats/):
-    paired_seed.csv, paired_image.csv, stratified.csv
+    paired_seed.csv, paired_image.csv, stratified.csv, gap_decomposition.csv
 """
 from __future__ import annotations
 
@@ -111,6 +111,26 @@ def image_level(a: str, b: str) -> list:
     return rows
 
 
+def gap_decomposition(a: str, b: str) -> list:
+    """Where does a difference in colourfulness gap (CG) come from? One row per seed, A - B.
+
+    cg         : mean |C(pred) - C(gt)|
+    cg_matched : the same after shifting and scaling C(pred) to the mean and spread of C(gt), so
+                 only errors in WHICH images are colourful remain
+    sd_pred    : spread of C(pred) over the test images
+    """
+    def stat(run):
+        d = load_ab(run)
+        p, t = d["cf_pred"].astype(np.float64), d["cf_gt"].astype(np.float64)
+        matched = (p - p.mean()) / p.std() * t.std() + t.mean()
+        return {"cg": np.abs(p - t).mean(), "cg_matched": np.abs(matched - t).mean(), "sd_pred": p.std()}
+    rows = []
+    for s in SEEDS:
+        sa, sb = stat(f"{a}_s{s}"), stat(f"{b}_s{s}")
+        rows.append({"A": a, "B": b, "seed": s, **{k: sa[k] - sb[k] for k in sa}})
+    return rows
+
+
 def stratified(groups: np.ndarray) -> list:
     rows = []
     for label, prefix in STRATIFIED:
@@ -152,6 +172,12 @@ def main():
                   f"  A better on {100 * r['frac_A_better']:.1f}% of images  p_W={r['p_wilcoxon']:.2g}"
                   f"  (max over seeds {r['p_wilcoxon_max_over_seeds']:.2g})")
 
+    decomp = [r for a, b in COMPARISONS[:2] for r in gap_decomposition(a, b)]
+    print("\n=== colourfulness-gap decomposition (A - B per seed) ===")
+    for r in decomp:
+        print(f"  {r['A']} vs {r['B']} s{r['seed']}: CG {r['cg']:+.3f}, after matching mean and spread "
+              f"{r['cg_matched']:+.3f}, spread of C(pred) {r['sd_pred']:+.3f}")
+
     groups = rarity_groups(np.load(PRIOR)["p"])
     strat = stratified(groups)
     print("\n=== rarity-stratified (COCO-5k): pred/GT pixel share | recall ===")
@@ -162,6 +188,7 @@ def main():
     write_csv("paired_seed.csv", seed_rows)
     write_csv("paired_image.csv", image_rows)
     write_csv("stratified.csv", strat)
+    write_csv("gap_decomposition.csv", decomp)
     print(f"\nwritten to {OUT}")
 
 

@@ -6,11 +6,11 @@ every paired test for checking the numbers of the report.
 Run from the repository root with the project venv, after paired_stats.py:
 
     .venv/bin/python "final report/paired_stats.py"
-    .venv/bin/python "final report/make_supplement_tables.py"
+    .venv/bin/python "final report/make_tables.py"
 
 Inputs:  results/drive/table.csv, results/drive/table_places.csv (eval.collect),
          final report/stats/{paired_seed,paired_image,stratified}.csv (paired_stats.py)
-Outputs: final report/supp_tables/*.tex
+Outputs: final report/tables/*.tex
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import os
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, "results", "drive")
 STATS = os.path.join(ROOT, "final report", "stats")
-OUT = os.path.join(ROOT, "final report", "supp_tables")
+OUT = os.path.join(ROOT, "final report", "tables")
 
 # metric key -> (column header, decimals for values, decimals for differences)
 METRICS = [("fid", r"FID$\downarrow$", 2, 2), ("lpips", r"LPIPS$\downarrow$", 3, 4),

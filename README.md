@@ -42,8 +42,9 @@ Findings:
 - **Small, consistent color gain with the GAN.** Colorfulness gap −0.47 and histogram intersection
   +0.006 in every seed (paired t-test p = 0.003 / 0.02), better on 54–56% of the test images
   (Wilcoxon p < 1e-11). On Places365 (out of domain) only the colorfulness gap improves in every seed.
-- **What the rarity weights do.** With the GAN, the colorfulness-gap gain needs them (`w_k = 1` gives
-  none; weights on vs. off: −0.49 in every seed, p = 0.08), while about half of the small histogram
+- **What the rarity weights do.** With the GAN, the colorfulness-gap gain appears only with them (`w_k = 1`
+  gives none; weights on vs. off: −0.49 in every seed, p = 0.08; the weights also make the loss value about
+  1.9x larger, so part of this may be loss strength), while about half of the small histogram
   intersection gain is there without them. Without the adversarial loss, unweighted matching costs
   FID, while the weights move mass into the rarest colors (rare mass 0.005 → 0.030) and improve FID (Places365 −1.8, p = 0.002).
 - **Pix2Pix is only mildly desaturated** at this scale (93% of the ground-truth colorfulness, every
@@ -90,7 +91,8 @@ All training was done on Google Colab Pro (one GPU; A100 ≈ 60–85 s per epoch
     python -m eval.evaluate --config configs/final/ours_e40_s0.yaml --data_root data/places \
         --test_list artifacts/splits/places_test.txt --tag places
     python -m eval.ab_stats ours_e40_s0                        # per-image and per-bin statistics
-    python -m eval.collect --results results                   # table.csv, table_seeds.csv (+ _places)
+    python -m eval.collect --results results                   # table.csv, table_seeds.csv
+    python -m eval.collect --results results --tag places      # table_places.csv, table_seeds_places.csv
 
 `scripts/run_queue.py` (used by `notebooks/colab_run_all.ipynb`) runs a whole list of configs:
 train → evaluate on COCO and Places365 → `ab_stats`, skipping finished steps and resuming interrupted
@@ -109,14 +111,12 @@ runs from `last.pt`.
 ### Report figures, statistics and tables
 
 The evaluated runs are in `results/drive/` (`metrics*.json`, `log.csv`, `config.yaml` and `ab_stats.npz`
-of every run, plus the `table*.csv` summaries). Checkpoints and samples are not included, so the image grid
-used by the teaser and qualitative figures (`results/drive/figures/qualitative.png`) must be regenerated
-with `python -m eval.figures qualitative` from checkpoints. From the included files:
+of every run, plus the `table*.csv` summaries). The image grid used by the teaser and qualitative figures and the Zhang et al. column are in
+`results/drive/figures/`. Checkpoints are not included. From the included files:
 
     .venv/bin/python "final report/paired_stats.py"            # seed-level t-tests, per-image Wilcoxon, stratified stats
-    .venv/bin/python "final report/zhang_qualitative.py" --coco_root data/coco   # Zhang column of the qualitative figure
-    .venv/bin/python "final report/make_figures.py"            # figures of the report (and a few extra ones)
-    .venv/bin/python "final report/make_supplement_tables.py"  # LaTeX tables from the result CSVs (Table III of the report)
+    .venv/bin/python "final report/make_figures.py"            # figures of the report
+    .venv/bin/python "final report/make_tables.py"             # LaTeX tables from the result CSVs (Table III of the report)
     cd "final report" && latexmk -pdf main.tex
 
 ## Notes
