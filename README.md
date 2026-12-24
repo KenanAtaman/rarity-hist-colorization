@@ -42,8 +42,8 @@ Findings:
 - **Small, consistent color gain with the GAN.** Colorfulness gap −0.47 and histogram intersection
   +0.006 in every seed (paired t-test p = 0.003 / 0.02), better on 54–56% of the test images
   (Wilcoxon p < 1e-11). On Places365 (out of domain) only the colorfulness gap improves in every seed.
-- **What the rarity weights do.** With the GAN, the colorfulness-gap gain appears only with them (`w_k = 1`
-  gives none; weights on vs. off: −0.49 in every seed, p = 0.08; the weights also make the loss value about
+- **What the rarity weights do.** With the GAN, a colorfulness-gap gain is seen on average only with them (`w_k = 1`
+  gives none on average; weights on vs. off: −0.49 in every seed, p = 0.08; the weights also make the loss value about
   1.9x larger, so part of this may be loss strength), while about half of the small histogram
   intersection gain is there without them. Without the adversarial loss, unweighted matching costs
   FID, while the weights move mass into the rarest colors (rare mass 0.005 → 0.030) and improve FID (Places365 −1.8, p = 0.002).
